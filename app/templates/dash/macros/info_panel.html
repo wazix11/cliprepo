@@ -1,0 +1,197 @@
+{% macro render_info_panel(
+    current_user,
+    info_panel_obj,
+    permissions_obj=none,
+    permissions=none,
+    info_panel_blocked_items=[]
+) %}
+<div class="box-header">
+    <div class="info-panel-actions">
+        {% set edit_url = info_panel_obj.edit_url() %}
+        {% if permissions_obj.can_edit and edit_url %}
+            <a href="{{ edit_url }}" class="btn btn-alveus-green" role="button" title="Update"><i class="fa-solid fa-pen"></i></a>
+        {% else %}
+            <a href="#" class="btn btn-alveus-green disabled" role="button" title="Update"><i class="fa-solid fa-pen"></i></a>
+        {% endif %}
+        {% if info_panel_obj.is_deletable(user=current_user) %}
+            <a href="{{ info_panel_obj.delete_url() }}" class="btn btn-danger pull-right" role="button" title="Delete"><i class="fa-solid fa-trash"></i></a>
+        {% else %}
+            <a href="#" class="btn btn-danger pull-right disabled" role="button" title="This item cannot be deleted"><i class="fa-solid fa-trash"></i></a>
+        {% endif %}
+    </div>
+</div>
+<div class="box-body">
+    <ul class="list-group">
+        {# Notes #}
+        {% if info_panel_obj.notes is defined and info_panel_obj.notes != none %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-note-sticky" title="Notes"></i>
+                <span>{{ info_panel_obj.notes }}</span>
+            </li>
+        {% endif %}
+        {# Broadcaster #}
+        {% if info_panel_obj.broadcaster_name is defined %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-video" title="Broadcaster Name"></i>
+                <span>{{ info_panel_obj.broadcaster_name }}</span>
+            </li>
+        {% endif %}
+        {# Creator_Name #}
+        {% if info_panel_obj.creator_name is defined %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-pen-ruler" title="Creator Name"></i>
+                <span>{{ info_panel_obj.creator_name }}</span>
+            </li>
+        {% endif %}
+        {# Title Override #}
+        {% if info_panel_obj.title_override is defined and info_panel_obj.title_override != none %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-repeat" title="Title Override"></i>
+                <span>{{ info_panel_obj.title_override }}</span>
+            </li>
+        {% endif %}
+        {# Category #}
+        {% if info_panel_obj.category is defined and info_panel_obj.category != none %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-table-list" title="Category"></i>
+                {% set category_view_url = info_panel_obj.category.view_url() if info_panel_obj.category.view_url is defined %}
+                {% if permissions.categories.can_view and category_view_url %}
+                <a href="{{ category_view_url }}"><span>{{ info_panel_obj.category.name }}</span></a>
+                {% else %}
+                <span>{{ info_panel_obj.category.name }}</span>
+                {% endif %}
+            </li>
+        {% endif %}
+        {# Status #}
+        {% if info_panel_obj.status is defined and info_panel_obj.status != none %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-tag" title="Status"></i>
+                {% set status_view_url = info_panel_obj.status.view_url() if info_panel_obj.status.view_url is defined %}
+                {% if permissions.statuses.can_view and status_view_url %}
+                <a href="{{ status_view_url }}"><span>{{ info_panel_obj.status.name }}</span></a>
+                {% else %}
+                <span>{{ info_panel_obj.status.name }}</span>
+                {% endif %}
+            </li>
+        {% endif %}
+        {# Themes #}
+        {% if 'themes' not in info_panel_blocked_items and info_panel_obj.themes is defined and info_panel_obj.themes != none %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-palette" title="Theme(s)"></i>
+                {% for theme in info_panel_obj.themes %}
+                    {% set theme_view_url = theme.view_url() if theme.view_url is defined %}
+                    {% if permissions.themes.can_view and theme_view_url %}
+                        <a href="{{ theme_view_url }}">{{ theme.name }}</a>
+                    {% else %}
+                        {{ theme.name }}
+                    {% endif %}
+                    {% if not loop.last %}, {% endif %}
+                {% endfor %}
+            </li>
+        {% endif %}
+        {# Subjects #}
+        {% if 'subjects' not in info_panel_blocked_items and info_panel_obj.subjects is defined and info_panel_obj.subjects != none %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-award" title="Subject(s)"></i>
+                {% for subject in info_panel_obj.subjects %}
+                    {% set subject_view_url = subject.view_url() if subject.view_url is defined %}
+                    {% if permissions.subjects.can_view and subject_view_url %}
+                        <a href="{{ subject_view_url }}">{{ subject.name }}</a>
+                    {% else %}
+                        {{ subject.name }}
+                    {% endif %}
+                    {% if not loop.last %}, {% endif %}
+                {% endfor %}
+            </li>
+        {% endif %}
+        {# Layout #}
+        {% if info_panel_obj.layout is defined and info_panel_obj.layout != none %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-camera" title="Layout"></i>
+                {% set layout_view_url = info_panel_obj.layout.view_url() if info_panel_obj.layout.view_url is defined %}
+                {% if permissions.layouts.can_view and layout_view_url %}
+                <a href="{{ layout_view_url }}"><span>{{ info_panel_obj.layout.name }}</span></a>
+                {% else %}
+                <span>{{ info_panel_obj.layout.name }}</span>
+                {% endif %}
+            </li>
+        {% endif %}
+        {# Rank #}
+        {% if info_panel_obj.rank is defined %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-id-card" title="Rank"></i>
+                <span>{{ info_panel_obj.rank.name }}</span>
+            </li>
+        {% endif %}
+        {# Available in clip player #}
+        {% if info_panel_obj.is_available_in_clip_player is defined %}
+            <li class="list-group-item">
+            {% if info_panel_obj.is_available_in_clip_player %}
+                <i class="fa-solid fa-check" title="Last Login"></i>
+                <span>In Clip Player</span>
+            {% else %}
+                <i class="fa-solid fa-x" title="Last Login"></i>
+                <span>Not In Clip Player</span>
+            {% endif %}
+            </li>
+        {% endif %}
+        {# Login enabled #}
+        {% if info_panel_obj.login_enabled is defined %}
+            <li class="list-group-item">
+            {% if info_panel_obj.login_enabled %}
+                <i class="fa-solid fa-check" title="Last Login"></i>
+                <span>Login Enabled</span>
+            {% else %}
+                <i class="fa-solid fa-x" title="Last Login"></i>
+                <span>Login Disabled</span>
+            {% endif %}
+            </li>
+        {% endif %}
+        {# Last verified/last login #}
+        {% if info_panel_obj.last_verified is defined %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-calendar" title="Last Login"></i>
+                <span>Last Login {{ info_panel_obj.last_verified }}</span>
+            </li>
+        {% endif %}
+        {# Created by #}
+        {% if info_panel_obj.created_by_user is defined %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-user" title="Created By"></i>
+                {% set created_by_user_view_url = info_panel_obj.created_by_user.view_url() if info_panel_obj.created_by_user.view_url is defined %}
+                {% if permissions.users.can_view and created_by_user_view_url %}
+                <span>Created By <a href="{{ created_by_user_view_url }}">{{ info_panel_obj.created_by_user.display_name }}</a></span>
+                {% else %}
+                <span>Created By {{ info_panel_obj.created_by_user.display_name }}</span>
+                {% endif %}
+            </li>
+        {% endif %}
+        {# Created at #}
+        {% if info_panel_obj.created_at is defined %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-calendar" title="Created At"></i>
+                <span>Created {{ info_panel_obj.created_at }}</span>
+            </li>
+        {% endif %}
+        {# Updated by #}
+        {% if info_panel_obj.updated_by_user is defined and info_panel_obj.updated_by_user != none %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-user" title="Updated By"></i>
+                {% set updated_by_user_view_url = info_panel_obj.updated_by_user.view_url() if info_panel_obj.updated_by_user.view_url is defined %}
+                {% if permissions.users.can_view and updated_by_user_view_url %}
+                <span>Updated By <a href="{{ updated_by_user_view_url }}">{{ info_panel_obj.updated_by_user.display_name }}</a></span>
+                {% else %}
+                <span>Updated By {{ info_panel_obj.updated_by_user.display_name }}</span>
+                {% endif %}
+            </li>
+        {% endif %}
+        {# Updated at #}
+        {% if info_panel_obj.updated_at is defined %}
+            <li class="list-group-item">
+                <i class="fa-solid fa-calendar" title="Updated At"></i>
+                <span>Updated {{ info_panel_obj.updated_at }}</span>
+            </li>
+        {% endif %}
+    </ul>
+</div>
+{% endmacro %}

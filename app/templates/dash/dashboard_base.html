@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 
 {% block app_content %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v=20251101">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v=20261114">
 
     <div class="wrapper height-sub-header">
-        <aside id="sidebar">
+        <aside id="sidebar" class="main-sidebar">
             <div class="d-flex">
                 <button class="toggle-btn" type="button">
                     <i class="fa-solid fa-bars"></i>
@@ -32,15 +32,17 @@
                         </li>
                         {% for label in sidebar %}
                         <li class="sidebar-item">
-                            <a href="{{ url_for('dash.dash_statuslabels_clips', id=label.id) }}" class="sidebar-link">
+                            <a href="{{ url_for('dash.dash_statuslabels_view', id=label.id) }}" class="sidebar-link">
                                 <span class="dot" style="background-color: {{ label.color }};"></span>
                                 {{ label.name }}
                             </a>
                         </li>
                         {% endfor %}
+                        {% if current_user.rank.name in ['SUPERADMIN'] %}
                         <li class="sidebar-item">
                             <a href="{{ url_for('dash.dash_clips_import') }}" class="sidebar-link">Import</a>
                         </li>
+                        {% endif %}
                     </ul>
                 </li>
                 {% if current_user.rank.name in ['SUPERADMIN', 'ADMIN'] %}
@@ -73,8 +75,6 @@
                         <li class="sidebar-item">
                             <a href="{{ url_for('dash.dash_subjects') }}" class="sidebar-link">Subjects</a>
                         </li>
-                    </ul>
-                    <ul id="subjects" class="sidebar-dropdown list-unstyled collapse" data-bs-parent="#sidebar">
                         <li class="sidebar-item">
                             <a href="{{ url_for('dash.dash_subject_categories') }}" class="sidebar-link">Subject Categories</a>
                         </li>
@@ -145,5 +145,5 @@
             {% block dash_content %}{% endblock %}
         </div>
     </div>
-    <script src="{{ url_for('static', filename='scripts/dashboard.js') }}?v=20251129"></script>
+    <script src="{{ url_for('static', filename='scripts/dashboard.js') }}?v=20261114"></script>
 {% endblock %}

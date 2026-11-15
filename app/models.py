@@ -2,8 +2,10 @@ from datetime import datetime, timezone
 import sqlalchemy as sa
 import sqlalchemy.orm as so
 from flask_login import UserMixin
+from flask import url_for
 from typing import List
 from app import db, login
+from app.permissions import ModelPermissions, has_min_rank
 
 # Define the association table between User and Clip for upvotes
 upvotes = sa.Table(
@@ -135,6 +137,30 @@ class User(UserMixin, db.Model):
         foreign_keys='Clip.updated_by'
     )
 
+    def view_url(self):
+        return url_for('dash.dash_users_view', id=self.id)
+    
+    def edit_url(self):
+        return url_for('dash.dash_users_edit', id=self.id)
+
+    def delete_url(self):
+        return url_for('dash.dash_users_delete', id=self.id)
+    
+    def is_deletable(self, user=None):
+        if hasattr(user, 'rank_id'):
+            if user.rank_id >= 4 and user.rank_id > self.rank_id:
+                return True
+        return False
+
+    @classmethod
+    def permissions_for(cls, user):
+        can_view = has_min_rank(user, 3)
+        can_edit = has_min_rank(user, 4)
+        return ModelPermissions(
+            can_view=can_view,
+            can_edit=can_edit
+        )
+
     def __repr__(self):
         return f"<User id='{self.id}' login='{self.login}' display_name='{self.display_name}' rank='{self.rank}' contributions={self.contributions}>"
 
@@ -150,6 +176,18 @@ class ApiKey(db.Model):
     # Relationship to track which user created the API key
     created_by: so.Mapped[int] = so.mapped_column(sa.Integer, sa.ForeignKey('user.id'), nullable=True)
     created_by_user: so.Mapped['User'] = so.relationship('User', back_populates='api_keys', foreign_keys=[created_by])
+
+    def delete_url(self):
+        return url_for('api.api_delete', id=self.id)
+    
+    def is_deletable(self, user=None):
+        if hasattr(user, 'rank_id'):
+            if user.rank_id >= 3:
+                return True
+        return False
+
+    def __repr__(self):
+        return f'<ApiKey {self.name}>'
 
 @login.user_loader
 def load_user(id):
@@ -174,6 +212,33 @@ class Category(db.Model):
     updated_by_user: so.Mapped['User'] = so.relationship('User', back_populates='updated_categories', foreign_keys=[updated_by])
 
     clips: so.Mapped[List['Clip']] = so.relationship(back_populates='category')
+
+    def view_url(self):
+        return url_for('dash.dash_categories_view', id=self.id)
+    
+    def edit_url(self):
+        return url_for('dash.dash_categories_edit', id=self.id)
+
+    def delete_url(self):
+        return url_for('dash.dash_categories_delete', id=self.id)
+    
+    def is_deletable(self, user=None):
+        if hasattr(user, 'rank_id'):
+            if user.rank_id >= 3:
+                return not self.clips
+        return False
+
+    @classmethod
+    def permissions_for(cls, user):
+        can_create = has_min_rank(user, 3)
+        can_view = has_min_rank(user, 2)
+        can_edit = has_min_rank(user, 3)
+        return ModelPermissions(
+            can_create=can_create,
+            create_url=url_for('dash.dash_categories_create'),
+            can_view=can_view,
+            can_edit=can_edit,
+        )
     
     def __repr__(self):
         return f'<Category {self.name}>'
@@ -198,6 +263,33 @@ class Theme(db.Model):
 
     # Relationship to track clips associated with a theme
     clips: so.Mapped[List['Clip']] = so.relationship('Clip', secondary=clip_themes, back_populates='themes')
+
+    def view_url(self):
+        return url_for('dash.dash_themes_view', id=self.id)
+    
+    def edit_url(self):
+        return url_for('dash.dash_themes_edit', id=self.id)
+
+    def delete_url(self):
+        return url_for('dash.dash_themes_delete', id=self.id)
+    
+    def is_deletable(self, user=None):
+        if hasattr(user, 'rank_id'):
+            if user.rank_id >= 3:
+                return not self.clips
+        return False
+
+    @classmethod
+    def permissions_for(cls, user):
+        can_create = has_min_rank(user, 3)
+        can_view = has_min_rank(user, 2)
+        can_edit = has_min_rank(user, 3)
+        return ModelPermissions(
+            can_create=can_create,
+            create_url=url_for('dash.dash_themes_create'),
+            can_view=can_view,
+            can_edit=can_edit,
+        )
 
     def __repr__(self):
         return f'<Theme {self.name}>'
@@ -225,6 +317,33 @@ class Status(db.Model):
     # Relationship to track clips associated with a status
     clips: so.Mapped[List['Clip']] = so.relationship(back_populates='status')
 
+    def view_url(self):
+        return url_for('dash.dash_statuslabels_view', id=self.id)
+    
+    def edit_url(self):
+        return url_for('dash.dash_statuslabels_edit', id=self.id)
+
+    def delete_url(self):
+        return url_for('dash.dash_statuslabels_delete', id=self.id)
+    
+    def is_deletable(self, user=None, clip_count=0):
+        if hasattr(user, 'rank_id'):
+            if user.rank_id >= 3:
+                return clip_count == 0
+        return False
+
+    @classmethod
+    def permissions_for(cls, user):
+        can_create = has_min_rank(user, 3)
+        can_view = has_min_rank(user, 2)
+        can_edit = has_min_rank(user, 3)
+        return ModelPermissions(
+            can_create=can_create,
+            create_url=url_for('dash.dash_statuslabels_create'),
+            can_view=can_view,
+            can_edit=can_edit,
+        )
+
     def __repr__(self):
         return f'<Status {self.name}>'
 
@@ -248,6 +367,33 @@ class SubjectCategory(db.Model):
 
     # Relationship to track subjects associated with a subject category
     subjects: so.Mapped[List['Subject']] = so.relationship(back_populates='category')
+
+    def view_url(self):
+        return url_for('dash.dash_subject_categories_view', id=self.id)
+    
+    def edit_url(self):
+        return url_for('dash.dash_subject_categories_edit', id=self.id)
+
+    def delete_url(self):
+        return url_for('dash.dash_subject_categories_delete', id=self.id)
+    
+    def is_deletable(self, user=None):
+        if hasattr(user, 'rank_id'):
+            if user.rank_id >= 3:
+                return not self.subjects
+        return False
+
+    @classmethod
+    def permissions_for(cls, user):
+        can_create = has_min_rank(user, 3)
+        can_view = has_min_rank(user, 2)
+        can_edit = has_min_rank(user, 3)
+        return ModelPermissions(
+            can_create=can_create,
+            create_url=url_for('dash.dash_subject_categories_create'),
+            can_view=can_view,
+            can_edit=can_edit,
+        )
 
     def __repr__(self):
         return f'<Subject Category {self.name}>'
@@ -280,6 +426,33 @@ class Subject(db.Model):
     # Relationship to track clips associated with a subject
     clips: so.Mapped[List['Clip']] = so.relationship('Clip', secondary=clip_subjects, back_populates='subjects')
 
+    def view_url(self):
+        return url_for('dash.dash_subjects_view', id=self.id)
+    
+    def edit_url(self):
+        return url_for('dash.dash_subjects_edit', id=self.id)
+
+    def delete_url(self):
+        return url_for('dash.dash_subjects_delete', id=self.id)
+    
+    def is_deletable(self, user=None):
+        if hasattr(user, 'rank_id'):
+            if user.rank_id >= 3:
+                return not self.clips
+        return False
+
+    @classmethod
+    def permissions_for(cls, user):
+        can_create = has_min_rank(user, 3)
+        can_view = has_min_rank(user, 2)
+        can_edit = has_min_rank(user, 3)
+        return ModelPermissions(
+            can_create=can_create,
+            create_url=url_for('dash.dash_subjects_create'),
+            can_view=can_view,
+            can_edit=can_edit,
+        )
+
     def __repr__(self):
         return f'<Subject {self.name}>'
     
@@ -302,6 +475,33 @@ class Layout(db.Model):
     updated_by_user: so.Mapped['User'] = so.relationship('User', back_populates='updated_layouts', foreign_keys=[updated_by])
 
     clips: so.Mapped[List['Clip']] = so.relationship(back_populates='layout')
+
+    def view_url(self):
+        return url_for('dash.dash_layouts_view', id=self.id)
+    
+    def edit_url(self):
+        return url_for('dash.dash_layouts_edit', id=self.id)
+
+    def delete_url(self):
+        return url_for('dash.dash_layouts_delete', id=self.id)
+    
+    def is_deletable(self, user=None):
+        if hasattr(user, 'rank_id'):
+            if user.rank_id >= 3:
+                return not self.clips
+        return False
+
+    @classmethod
+    def permissions_for(cls, user):
+        can_create = has_min_rank(user, 3)
+        can_view = has_min_rank(user, 2)
+        can_edit = has_min_rank(user, 3)
+        return ModelPermissions(
+            can_create=can_create,
+            create_url=url_for('dash.dash_layouts_create'),
+            can_view=can_view,
+            can_edit=can_edit,
+        )
     
     def __repr__(self):
         return f'<Layout {self.name}>'
@@ -354,6 +554,30 @@ class Clip(db.Model):
 
     # Relationship to track subjects associated with a clip
     subjects: so.Mapped[List['Subject']] = so.relationship('Subject', secondary=clip_subjects, back_populates='clips')
+
+    def view_url(self):
+        return url_for('dash.dash_clips_view', id=self.id)
+    
+    def edit_url(self):
+        return url_for('dash.dash_clips_edit', id=self.id)
+
+    def delete_url(self):
+        return url_for('dash.dash_clips_delete', id=self.id)
+    
+    def is_deletable(self, user=None):
+        if hasattr(user, 'rank_id'):
+            if user.rank_id >= 4:
+                return True
+        return False
+
+    @classmethod
+    def permissions_for(cls, user):
+        can_view = has_min_rank(user, 2)
+        can_edit = has_min_rank(user, 2)
+        return ModelPermissions(
+            can_view=can_view,
+            can_edit=can_edit,
+        )
 
     def __repr__(self):
         return f"<Clip id='{self.id}' title='{self.title}' creator_name='{self.creator_name}'>"

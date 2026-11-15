@@ -1,6 +1,6 @@
 {# Reusable table framework macro #}
 {% macro render_table(
-    data,
+    data_obj,
     id,
     columns,
     size=None,
@@ -12,8 +12,9 @@
     toolbar=None,
     pages=None,
     pagination=None,
-    data_list=False
-    ) %}
+    data_list=False,
+    unsortable_cols=['category', 'status', 'themes', 'subjects', 'layout']
+) %}
 {% if toolbar %}
 <div class="table-toolbar">
     <span></span>
@@ -30,10 +31,10 @@
 {% if pagination %}
 <div class="table-pagination">
     <span>
-        <span>Showing {{ data.first }} to {{ data.last }} of {{ data.total }} rows</span>
+        <span>Showing {{ data_obj.first }} to {{ data_obj.last }} of {{ data_obj.total }} rows</span>
         <span class="dropdown">
             <button class="btn btn-alveus-green dropdown-toggle" type="button" id="sizeDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                {{ data.per_page }}
+                {{ data_obj.per_page }}
             </button>
             <ul class="dropdown-menu" aria-labelledby="sizeDropdown">
                 <li><a class="dropdown-item" href="?page={{ page }}&size=5&order={{ order }}&sort={{ sort }}&search={{ search }}">5</a></li>
@@ -47,7 +48,7 @@
         </span>
     </span>
     <span id="tablePaginationTop">
-        {% if data.per_page < data.total%}
+        {% if data_obj.per_page < data_obj.total%}
         <div class="btn-group" role="group">
             {% for num in pages %}
                 {% if num == None %}
@@ -69,7 +70,7 @@
             <tr>
                 {% if actions_location == "start" %}<th>Actions</th>{% endif %}
                 {% for key, val in columns|items %}
-                    {% if key in ['category', 'status', 'themes', 'subjects', 'layout'] %}
+                    {% if key in unsortable_cols %}
                         <th class="text-center">{{ val }}</th>
                     {% else %}
                         {% if key == sort %}
@@ -88,8 +89,8 @@
         </thead>
         <tbody>
             {% if not data_list %}
-                {% if data.total > 0 %}
-                    {% for item in data %}
+                {% if data_obj.total > 0 %}
+                    {% for item in data_obj %}
                         <tr>
                             {{ caller(item) }}
                         </tr>
@@ -100,7 +101,7 @@
                     </tr>
                 {% endif %}
             {% else %}
-                {{ caller(data) }}
+                {{ caller(data_obj) }}
             {% endif %}
         </tbody>
     </table>
@@ -108,10 +109,10 @@
 {% if pagination %}
 <div class="table-pagination">
     <span>
-        <span>Showing {{ data.first }} to {{ data.last }} of {{ data.total }} rows</span>
+        <span>Showing {{ data_obj.first }} to {{ data_obj.last }} of {{ data_obj.total }} rows</span>
         <span class="dropup">
             <button class="btn btn-alveus-green dropdown-toggle" type="button" id="sizeDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                {{ data.per_page }}
+                {{ data_obj.per_page }}
             </button>
             <ul class="dropdown-menu" aria-labelledby="sizeDropdown">
                 <li><a class="dropdown-item" href="?page={{ page }}&size=5&order={{ order }}&sort={{ sort }}&search={{ search }}">5</a></li>

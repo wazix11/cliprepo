@@ -8,7 +8,7 @@
         <div class="row">
             {% call render_box("col-md-9") %}
                 {% call(api_key) render_table(
-                    data=api_keys,
+                    data_obj=api_keys,
                     id="apiKeysTable",
                     columns=columns,
                     actions_location="end",

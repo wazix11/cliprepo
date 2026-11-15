@@ -35,36 +35,6 @@ def get_value(request_value, session_value, default):
         return session_value
     return default
 
-# ? Unsure of if this will be kept, this would help with page updates without refresh 
-@bp.route('/load_table', methods=['POST'])
-@login_required
-@rank_required('SUPERADMIN', 'ADMIN', 'MODERATOR')
-def load_table():
-    page = request.args.get('page', 1, type=int)
-    size = request.args.get('size', 3, type=int)
-    order = request.args.get('order', 'asc', type=str)
-    sort = request.args.get('sort', 'id', type=str)
-    search = request.args.get('search', '', type=str)
-    set_session_filters('test', page, size, order, sort, search)
-    query = Status.query.order_by('id')
-    status_labels = db.paginate(query, page=page, per_page=size, error_out=False)
-    pages = list(status_labels.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1))
-    # Convert the status labels to a list of dictionaries
-    status_labels_list = [label.to_dict() for label in status_labels.items]
-    
-    return {
-        'status_labels': status_labels_list,
-        'page': page,
-        'pages': pages,
-        'size': size,
-        'first': status_labels.first,
-        'last': status_labels.last,
-        'total': status_labels.total,
-        'order': order,
-        'sort': sort,
-        'search': search
-    }
-
 @bp.context_processor
 def inject_sidebar_labels():
     sidebar_labels = Status.query.order_by('id')
@@ -96,6 +66,18 @@ def format_duration(seconds):
         return f"{minutes}m {secs}s"
     else:
         return f"{secs}s"
+
+def get_permissions():
+    return {
+        'clips': Clip.permissions_for(current_user),
+        'users': User.permissions_for(current_user),
+        'categories': Category.permissions_for(current_user),
+        'themes': Theme.permissions_for(current_user),
+        'subjects': Subject.permissions_for(current_user),
+        'subject_categories': SubjectCategory.permissions_for(current_user),
+        'statuses': Status.permissions_for(current_user),
+        'layouts': Layout.permissions_for(current_user)
+    }
 
 # 
 # 
@@ -137,7 +119,11 @@ def dashboard():
         'total_duration': total_duration_formatted
     }
 
-    return render_template('dash/dashboard.html', title='Dashboard', stats=stats)
+    return render_template(
+        'dash/dashboard.html',
+        title='Dashboard',
+        stats=stats
+    )
     
 # 
 # 
@@ -179,6 +165,16 @@ def dash_clips():
         'updated_at': 'Updated At',
         'twitch_id': 'Twitch ID',
     }
+
+    or_filters = [
+        Clip.twitch_id.ilike(f'%{search}%'),
+        Clip.broadcaster_name.ilike(f'%{search}%'),
+        Clip.creator_name.ilike(f'%{search}%'),
+        Clip.title.ilike(f'%{search}%'),
+        Clip.title_override.ilike(f'%{search}%'),
+        Clip.notes.ilike(f'%{search}%')
+    ]
+
     # Make sure the sort input is valid
     if sort in columns.keys() and sort not in ['category', 'status', 'themes', 'subjects']:
         query = (
@@ -186,18 +182,7 @@ def dash_clips():
             .join(Status, Clip.status_id == Status.id)
             .filter(Status.type != 'Hidden')
             .filter(
-                or_(
-                    Clip.twitch_id.ilike(f'%{search}%'),
-                    Clip.broadcaster_name.ilike(f'%{search}%'),
-                    Clip.creator_name.ilike(f'%{search}%'),
-                    Clip.title.ilike(f'%{search}%'),
-                    Clip.title_override.ilike(f'%{search}%'),
-                    Clip.notes.ilike(f'%{search}%'),
-                    # Clip.category.ilike(f'%{search}%'),
-                    # Clip.status.ilike(f'%{search}%'),
-                    # Clip.themes.ilike(f'%{search}%'),
-                    # Clip.subjects.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             )
             .order_by(getattr(Clip, sort).desc() if order == 'desc' else getattr(Clip, sort).asc())
         )
@@ -208,18 +193,7 @@ def dash_clips():
             .join(Status, Clip.status_id == Status.id)
             .filter(Status.type != 'Hidden')
             .filter(
-                or_(
-                    Clip.twitch_id.ilike(f'%{search}%'),
-                    Clip.broadcaster_name.ilike(f'%{search}%'),
-                    Clip.creator_name.ilike(f'%{search}%'),
-                    Clip.title.ilike(f'%{search}%'),
-                    Clip.title_override.ilike(f'%{search}%'),
-                    Clip.notes.ilike(f'%{search}%'),
-                    # Clip.category.ilike(f'%{search}%'),
-                    # Clip.status.ilike(f'%{search}%'),
-                    # Clip.themes.ilike(f'%{search}%'),
-                    # Clip.subjects.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             )
             .order_by(Clip.id.desc() if order == 'desc' else Clip.id.desc())
         )
@@ -228,7 +202,34 @@ def dash_clips():
         page = 1
     clips = db.paginate(query, page=page, per_page=size, error_out=False)
     pages = clips.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
-    return render_template('dash/clips/clips.html', title='Dashboard - Clips', clips=clips, page=page, pages=pages, size=size, order=order, sort=sort, search=search, columns=columns)
+    return render_template(
+        'dash/clips/clips.html', 
+        title='Dashboard - Clips', 
+        clips=clips, 
+        page=page, 
+        pages=pages, 
+        size=size, 
+        order=order, 
+        sort=sort, 
+        search=search, 
+        columns=columns,
+        permissions=get_permissions()
+    )
+
+@bp.route('/dashboard/clips/<id>')
+@login_required
+@rank_required('SUPERADMIN', 'ADMIN', 'MODERATOR')
+def dash_clips_view(id):
+    current_clip = Clip.query.filter(Clip.id == id).first()
+    if current_clip is None:
+        return redirect(url_for('dash.dash_clips'))
+    return render_template(
+        'dash/clips/view_clip.html',
+        title='Dashboard - Clip',
+        clip=current_clip,
+        embed_parent=EMBED_PARENT,
+        permissions=get_permissions()
+    )
     
 @bp.route('/dashboard/clips/<id>/edit', methods=['GET', 'POST'])
 @login_required
@@ -322,7 +323,14 @@ def dash_clips_edit(id):
             db.session.commit()
 
             return redirect(referrer or url_for('dash.dash_clips'))
-    return render_template('dash/clips/edit_clip.html', title='Dashboard - Edit Clip', form=form, clip=current_clip, embed_parent=EMBED_PARENT)
+    return render_template(
+        'dash/clips/edit_clip.html', 
+        title='Dashboard - Edit Clip', 
+        form=form, 
+        clip=current_clip, 
+        embed_parent=EMBED_PARENT,
+        permissions=get_permissions()
+    )
 
 @bp.route('/dashboard/clips/<id>/delete', methods=['GET', 'POST'])
 @login_required
@@ -347,7 +355,12 @@ def dash_clips_delete(id):
             db.session.delete(clip)
             db.session.commit()
             return redirect(url_for('dash.dash_clips'))
-    return render_template('dash/clips/delete_clip.html', title='Dashboard - Delete Clip', form=form, clip=clip)
+    return render_template(
+        'dash/clips/delete_clip.html', 
+        title='Dashboard - Delete Clip', 
+        form=form, 
+        clip=clip
+    )
 
 @bp.route('/dashboard/clips/import', methods=['GET', 'POST'])
 @login_required
@@ -359,14 +372,16 @@ def dash_clips_import():
     themes = Theme.query.order_by('name').all()
     subjects = Subject.query.order_by('name').all()
     layouts = Layout.query.order_by('name').all()
-    return render_template('dash/clips/import_clips.html', 
-                         title='Dashboard - Import Clips', 
-                         broadcasters=broadcasters,
-                         categories=categories,
-                         statuses=statuses,
-                         themes=themes,
-                         subjects=subjects,
-                         layouts=layouts)
+    return render_template(
+        'dash/clips/import_clips.html', 
+        title='Dashboard - Import Clips', 
+        broadcasters=broadcasters,
+        categories=categories,
+        statuses=statuses,
+        themes=themes,
+        subjects=subjects,
+        layouts=layouts
+    )
 
 @bp.route('/dashboard/clips/import/fetch', methods=['POST'])
 @login_required
@@ -433,13 +448,21 @@ def dash_clips_import_fetch():
                 iso_str = iso_str[:-6] + 'Z'
             return iso_str
         
-        return render_template('dash/clips/import_clips_table.html', clips=clips, form_data={
-            'broadcaster_id': broadcaster_id,
-            'started_at': to_rfc3339(started_at),
-            'ended_at': to_rfc3339(ended_at)
-        })
+        return render_template(
+            'dash/clips/import_clips_table.html', 
+            clips=clips, 
+            form_data={
+                'broadcaster_id': broadcaster_id,
+                'started_at': to_rfc3339(started_at),
+                'ended_at': to_rfc3339(ended_at)
+            }
+        )
     except Exception as e:
-        return render_template('dash/clips/import_clips_table.html', clips=[], error=str(e))
+        return render_template(
+            'dash/clips/import_clips_table.html', 
+            clips=[], 
+            error=str(e)
+        )
 
 @bp.route('/dashboard/clips/import/submit', methods=['POST'])
 @login_required
@@ -605,7 +628,12 @@ def dash_users_fill():
         db.session.bulk_save_objects(users_to_add)
         db.session.commit()
 
-    return render_template('dash/users/users_fill.html', title='Dashboard - Fill Users', unique_creators=unique_creators, users_added=len(users_to_add))
+    return render_template(
+        'dash/users/users_fill.html',
+        title='Dashboard - Fill Users',
+        unique_creators=unique_creators,
+        users_added=len(users_to_add)
+    )
 
 @bp.route('/dashboard/users')
 @login_required
@@ -631,45 +659,32 @@ def dash_users():
         'updated_by': 'Updated By',
         'updated_at': 'Updated At'
     }
+
+    or_filters = [
+        User.twitch_id.ilike(f'%{search}%'),
+        User.display_name.ilike(f'%{search}%'),
+        User.notes.ilike(f'%{search}%')
+    ]
+    
     # Make sure the sort input is valid
     if sort in columns.keys():
         # Sorting by clip count requires joining Clip and User tables
         if sort == 'clips':
             query = User.query.outerjoin(Clip, User.twitch_id == Clip.creator_id).group_by(User.twitch_id).filter(
-                or_(
-                    User.twitch_id.ilike(f'%{search}%'),
-                    User.display_name.ilike(f'%{search}%'),
-                    User.notes.ilike(f'%{search}%'),
-                    User.login_enabled.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(db.func.count(Clip.id).desc() if order == 'desc' else db.func.count(Clip.id).asc())
         elif sort == 'rank':
             query = User.query.outerjoin(Rank, User.rank_id == Rank.id).filter(
-                or_(
-                    User.twitch_id.ilike(f'%{search}%'),
-                    User.display_name.ilike(f'%{search}%'),
-                    User.notes.ilike(f'%{search}%'),
-                    User.login_enabled.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(Rank.id.desc() if order == 'desc' else Rank.id.asc())
         else:
             query = User.query.filter(
-                or_(
-                    User.twitch_id.ilike(f'%{search}%'),
-                    User.display_name.ilike(f'%{search}%'),
-                    User.notes.ilike(f'%{search}%'),
-                    User.login_enabled.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(getattr(User, sort).desc() if order == 'desc' else getattr(User, sort).asc())
     else:
         # Default to sort by id
         query = User.query.filter(
-            or_(
-                User.twitch_id.ilike(f'%{search}%'),
-                User.display_name.ilike(f'%{search}%'),
-                User.notes.ilike(f'%{search}%'),
-                User.login_enabled.ilike(f'%{search}%')
-            )
+            or_(*or_filters)
         ).order_by(User.id.desc() if order == 'desc' else User.id.asc())
     # Default to page 1 if page number isn't valid
     if page > math.ceil(query.count()/size) or page < 1:
@@ -677,8 +692,110 @@ def dash_users():
     users = db.paginate(query, page=page, per_page=size, error_out=False)
     pages = users.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
     
-    return render_template('dash/users/users.html', title='Dashboard - Users', users=users, page=page, pages=pages, size=size, order=order, sort=sort, search=search, columns=columns)
-    
+    return render_template(
+        'dash/users/users.html',
+        title='Dashboard - Users',
+        users=users,
+        page=page,
+        pages=pages,
+        size=size,
+        order=order,
+        sort=sort,
+        search=search,
+        columns=columns,
+        permissions=get_permissions()
+    )
+
+@bp.route('/dashboard/users/<id>')
+@login_required
+@rank_required('SUPERADMIN', 'ADMIN')
+def dash_users_view(id):
+    user = User.query.filter(User.id == id).first()
+    if user == None:
+        return redirect(url_for('dash.dash_users'))
+    else:
+        filters = get_session_filters('clips')
+        page = get_value(request.args.get('page', type=int), filters.get('page') if filters else None, 1)
+        size = get_value(request.args.get('size', type=int), filters.get('size') if filters else None, 20)
+        order = get_value(request.args.get('order', type=str), filters.get('order') if filters else None, 'desc')
+        sort = get_value(request.args.get('sort', type=str), filters.get('sort') if filters else None, 'id')
+        search = get_value(request.args.get('search', type=str), filters.get('search') if filters else None, '')
+        set_session_filters('clips', page, size, order, sort, search)
+        columns = {
+            'id': 'ID',
+            'broadcaster_name': 'Broadcaster',
+            'creator_name': 'Creator',
+            'title': 'Title',
+            'title_override': 'Title Override',
+            'view_count': 'Views',
+            'created_at': 'Created At',
+            'duration': 'Duration',
+            'notes': 'Notes',
+            'is_available_in_clip_player': 'In Clip Player',
+            'category': 'Category',
+            'status': 'Status',
+            'themes': 'Themes',
+            'subjects': 'Subjects',
+            'layout': 'Layout',
+            'updated_by': 'Updated By',
+            'updated_at': 'Updated At',
+            'twitch_id': 'Twitch ID',
+        }
+
+        or_filters = [
+            Clip.twitch_id.ilike(f'%{search}%'),
+            Clip.broadcaster_name.ilike(f'%{search}%'),
+            Clip.creator_name.ilike(f'%{search}%'),
+            Clip.title.ilike(f'%{search}%'),
+            Clip.title_override.ilike(f'%{search}%'),
+            Clip.notes.ilike(f'%{search}%')
+        ]
+
+        # Make sure the sort input is valid
+        if sort in columns.keys() and sort not in ['category', 'status', 'themes', 'subjects']:
+            query = (
+                Clip.query
+                .join(Status, Clip.status_id == Status.id)
+                .filter(Status.type != 'Hidden')
+                .filter(
+                    Clip.creator_id == user.twitch_id,
+                    or_(*or_filters)
+                )
+                .order_by(getattr(Clip, sort).desc() if order == 'desc' else getattr(Clip, sort).asc())
+            )
+        else:
+            # Default to sort by id
+            query = (
+                Clip.query
+                .join(Status, Clip.status_id == Status.id)
+                .filter(Status.type != 'Hidden')
+                .filter(
+                    Clip.creator_id == user.twitch_id,
+                    or_(*or_filters)
+                )
+                .order_by(Clip.id.desc() if order == 'desc' else Clip.id.desc())
+            )
+        # Default to page 1 if page number isn't valid
+        if page > math.ceil(query.count()/size) or page < 1:
+            page = 1
+        clips = db.paginate(query, page=page, per_page=size, error_out=False)
+        pages = clips.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
+        return render_template(
+            'dash/users/view_user.html',
+            title='Dashboard - View User',
+            user=user,
+            clips=clips,
+            page=page,
+            pages=pages,
+            size=size,
+            order=order,
+            sort=sort,
+            search=search,
+            columns=columns,
+            permissions=get_permissions(),
+            info_panel_blocked_items=['subjects', 'themes']
+        )
+        
 @bp.route('/dashboard/users/<id>/edit', methods=['GET', 'POST'])
 @login_required
 @rank_required('SUPERADMIN', 'ADMIN')
@@ -711,7 +828,11 @@ def dash_users_edit(id):
             curr_user.updated_at = datetime.now(timezone.utc)
             db.session.commit()
             return redirect(url_for('dash.dash_users'))
-    return render_template('dash/users/edit_user.html', title='Dashboard - Edit User', form=form)
+    return render_template(
+        'dash/users/edit_user.html',
+        title='Dashboard - Edit User',
+        form=form
+    )
 
 @bp.route('/dashboard/users/<id>/delete', methods=['GET', 'POST'])
 @login_required
@@ -735,7 +856,12 @@ def dash_users_delete(id):
             db.session.delete(user)
             db.session.commit()
             return redirect(url_for('dash.dash_users'))
-    return render_template('dash/users/delete_user.html', title='Dashboard - Delete User', form=form, user=user)
+    return render_template(
+        'dash/users/delete_user.html',
+        title='Dashboard - Delete User',
+        form=form,
+        user=user
+    )
 
 # 
 # 
@@ -767,42 +893,27 @@ def dash_categories():
         'updated_by': 'Updated By',
         'updated_at': 'Updated At'
     }
+
+    or_filters = [
+        Category.name.ilike(f'%{search}%'),
+        Category.notes.ilike(f'%{search}%')
+    ]
+
     # Make sure the sort input is valid
     if sort in columns.keys():
         # Sorting by clip count requires joining Clip and Category tables
         if sort == 'clips':
             query = Category.query.outerjoin(Clip, Category.id == Clip.category_id).group_by(Category.id).filter(
-                or_(
-                    Category.id.ilike(f'%{search}%'),
-                    Category.name.ilike(f'%{search}%'),
-                    Category.notes.ilike(f'%{search}%'),
-                    Category.created_by.ilike(f'%{search}%'),
-                    Category.created_at.ilike(f'%{search}%'),
-                    Category.updated_at.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(db.func.count(Clip.id).desc() if order == 'desc' else db.func.count(Clip.id).asc())
         else:
             query = Category.query.filter(
-                or_(
-                    Category.id.ilike(f'%{search}%'),
-                    Category.name.ilike(f'%{search}%'),
-                    Category.notes.ilike(f'%{search}%'),
-                    Category.created_by.ilike(f'%{search}%'),
-                    Category.created_at.ilike(f'%{search}%'),
-                    Category.updated_at.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(getattr(Category, sort).desc() if order == 'desc' else getattr(Category, sort).asc())
     else:
         # Default to sort by id
         query = Category.query.filter(
-            or_(
-                Category.id.ilike(f'%{search}%'),
-                Category.name.ilike(f'%{search}%'),
-                Category.notes.ilike(f'%{search}%'),
-                Category.created_by.ilike(f'%{search}%'),
-                Category.created_at.ilike(f'%{search}%'),
-                Category.updated_at.ilike(f'%{search}%')
-            )
+            or_(*or_filters)
         ).order_by(Category.id.desc() if order == 'desc' else Category.id.asc())
     # Default to page 1 if page number isn't valid
     if page > math.ceil(query.count()/size) or page < 1:
@@ -810,7 +921,108 @@ def dash_categories():
     categories = db.paginate(query, page=page, per_page=size, error_out=False)
     pages = categories.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
     
-    return render_template('dash/categories/categories.html', title='Dashboard - Categories', categories=categories, page=page, pages=pages, size=size, order=order, sort=sort, search=search, columns=columns)
+    return render_template(
+        'dash/categories/categories.html',
+        title='Dashboard - Categories',
+        categories=categories,
+        page=page,
+        pages=pages,
+        size=size,
+        order=order,
+        sort=sort,
+        search=search,
+        columns=columns,
+        permissions=get_permissions()
+    )
+
+@bp.route('/dashboard/categories/<id>')
+@login_required
+@rank_required('SUPERADMIN', 'ADMIN', 'MODERATOR')
+def dash_categories_view(id):
+    category = Category.query.filter(Category.id == id).first()
+    if category == None:
+        return redirect(url_for('dash.dash_categories'))
+    else:
+        filters = get_session_filters('clips')
+        page = get_value(request.args.get('page', type=int), filters.get('page') if filters else None, 1)
+        size = get_value(request.args.get('size', type=int), filters.get('size') if filters else None, 20)
+        order = get_value(request.args.get('order', type=str), filters.get('order') if filters else None, 'desc')
+        sort = get_value(request.args.get('sort', type=str), filters.get('sort') if filters else None, 'id')
+        search = get_value(request.args.get('search', type=str), filters.get('search') if filters else None, '')
+        set_session_filters('clips', page, size, order, sort, search)
+        columns = {
+            'id': 'ID',
+            'broadcaster_name': 'Broadcaster',
+            'creator_name': 'Creator',
+            'title': 'Title',
+            'title_override': 'Title Override',
+            'view_count': 'Views',
+            'created_at': 'Created At',
+            'duration': 'Duration',
+            'notes': 'Notes',
+            'is_available_in_clip_player': 'In Clip Player',
+            'category': 'Category',
+            'status': 'Status',
+            'themes': 'Themes',
+            'subjects': 'Subjects',
+            'layout': 'Layout',
+            'updated_by': 'Updated By',
+            'updated_at': 'Updated At',
+            'twitch_id': 'Twitch ID',
+        }
+
+        or_filters = [
+            Clip.twitch_id.ilike(f'%{search}%'),
+            Clip.broadcaster_name.ilike(f'%{search}%'),
+            Clip.creator_name.ilike(f'%{search}%'),
+            Clip.title.ilike(f'%{search}%'),
+            Clip.title_override.ilike(f'%{search}%'),
+            Clip.notes.ilike(f'%{search}%')
+        ]
+
+        # Make sure the sort input is valid
+        if sort in columns.keys() and sort not in ['category', 'status', 'themes', 'subjects']:
+            query = (
+                Clip.query
+                .join(Status, Clip.status_id == Status.id)
+                .filter(
+                    Status.type != 'Hidden',
+                    Clip.category_id == category.id,
+                    or_(*or_filters)
+                )
+                .order_by(getattr(Clip, sort).desc() if order == 'desc' else getattr(Clip, sort).asc())
+            )
+        else:
+            # Default to sort by id
+            query = (
+                Clip.query
+                .join(Status, Clip.status_id == Status.id)
+                .filter(
+                    Status.type != 'Hidden',
+                    Clip.category_id == category.id,
+                    or_(*or_filters)
+                )
+                .order_by(Clip.id.desc() if order == 'desc' else Clip.id.desc())
+            )
+        # Default to page 1 if page number isn't valid
+        if page > math.ceil(query.count()/size) or page < 1:
+            page = 1
+        clips = db.paginate(query, page=page, per_page=size, error_out=False)
+        pages = clips.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
+        return render_template(
+            'dash/categories/view_category.html',
+            title='Dashboard - View Category',
+            category=category,
+            clips=clips,
+            page=page,
+            pages=pages,
+            size=size,
+            order=order,
+            sort=sort,
+            search=search,
+            columns=columns,
+            permissions=get_permissions()
+        )
 
 @bp.route('/dashboard/categories/create', methods=['GET', 'POST'])
 @login_required
@@ -837,7 +1049,11 @@ def dash_categories_create():
         # category already exists, prompt name change
         else:
             flash('Name must be unique!', 'form-error')
-    return render_template('dash/categories/create_category.html', title='Dashboard - Create Category', form=form)
+    return render_template(
+        'dash/categories/create_category.html',
+        title='Dashboard - Create Category',
+        form=form
+    )
     
 @bp.route('/dashboard/categories/<id>/edit', methods=['GET', 'POST'])
 @login_required
@@ -874,7 +1090,11 @@ def dash_categories_edit(id):
             # category already exists, prompt name change
             else:
                 flash('Name must be unique!', 'form-error')
-    return render_template('dash/categories/edit_category.html', title='Dashboard - Edit Category', form=form)
+    return render_template(
+        'dash/categories/edit_category.html',
+        title='Dashboard - Edit Category',
+        form=form
+    )
 
 @bp.route('/dashboard/categories/<id>/delete', methods=['GET', 'POST'])
 @login_required
@@ -901,7 +1121,12 @@ def dash_categories_delete(id):
             db.session.delete(category)
             db.session.commit()
             return redirect(url_for('dash.dash_categories'))
-    return render_template('dash/categories/delete_category.html', title='Dashboard - Delete Category', form=form, category=category)
+    return render_template(
+        'dash/categories/delete_category.html',
+        title='Dashboard - Delete Category',
+        form=form,
+        category=category
+    )
 
 # 
 # 
@@ -933,42 +1158,27 @@ def dash_themes():
         'updated_by': 'Updated By',
         'updated_at': 'Updated At'
     }
+
+    or_filters = [
+        Theme.name.ilike(f'%{search}%'),
+        Theme.notes.ilike(f'%{search}%')
+    ]
+
     # Make sure the sort input is valid
     if sort in columns.keys():
         # Sorting by clip count requires joining Clip and Theme tables
         if sort == 'clips':
             query = Theme.query.outerjoin(clip_themes, Theme.id == clip_themes.c.theme_id).outerjoin(Clip, Clip.id == clip_themes.c.clip_id).group_by(Theme.id).filter(
-                or_(
-                    Theme.id.ilike(f'%{search}%'),
-                    Theme.name.ilike(f'%{search}%'),
-                    Theme.notes.ilike(f'%{search}%'),
-                    Theme.created_by.ilike(f'%{search}%'),
-                    Theme.created_at.ilike(f'%{search}%'),
-                    Theme.updated_at.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(db.func.count(Clip.id).desc() if order == 'desc' else db.func.count(Clip.id).asc())
         else:
             query = Theme.query.filter(
-                or_(
-                    Theme.id.ilike(f'%{search}%'),
-                    Theme.name.ilike(f'%{search}%'),
-                    Theme.notes.ilike(f'%{search}%'),
-                    Theme.created_by.ilike(f'%{search}%'),
-                    Theme.created_at.ilike(f'%{search}%'),
-                    Theme.updated_at.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(getattr(Theme, sort).desc() if order == 'desc' else getattr(Theme, sort).asc())
     else:
         # Default to sort by id
         query = Theme.query.filter(
-            or_(
-                Theme.id.ilike(f'%{search}%'),
-                Theme.name.ilike(f'%{search}%'),
-                Theme.notes.ilike(f'%{search}%'),
-                Theme.created_by.ilike(f'%{search}%'),
-                Theme.created_at.ilike(f'%{search}%'),
-                Theme.updated_at.ilike(f'%{search}%')
-            )
+            or_(*or_filters)
         ).order_by(Theme.id.desc() if order == 'desc' else Theme.id.asc())
     # Default to page 1 if page number isn't valid
     if page > math.ceil(query.count()/size) or page < 1:
@@ -976,7 +1186,108 @@ def dash_themes():
     themes = db.paginate(query, page=page, per_page=size, error_out=False)
     pages = themes.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
     
-    return render_template('dash/themes/themes.html', title='Dashboard - Themes', themes=themes, page=page, pages=pages, size=size, order=order, sort=sort, search=search, columns=columns)
+    return render_template(
+        'dash/themes/themes.html',
+        title='Dashboard - Themes',
+        themes=themes,
+        page=page,
+        pages=pages,
+        size=size,
+        order=order,
+        sort=sort,
+        search=search,
+        columns=columns,
+        permissions=get_permissions()
+    )
+
+@bp.route('/dashboard/themes/<id>')
+@login_required
+@rank_required('SUPERADMIN', 'ADMIN', 'MODERATOR')
+def dash_themes_view(id):
+    theme = Theme.query.filter(Theme.id == id).first()
+    if theme == None:
+        return redirect(url_for('dash.dash_themes'))
+    else:
+        filters = get_session_filters('clips')
+        page = get_value(request.args.get('page', type=int), filters.get('page') if filters else None, 1)
+        size = get_value(request.args.get('size', type=int), filters.get('size') if filters else None, 20)
+        order = get_value(request.args.get('order', type=str), filters.get('order') if filters else None, 'desc')
+        sort = get_value(request.args.get('sort', type=str), filters.get('sort') if filters else None, 'id')
+        search = get_value(request.args.get('search', type=str), filters.get('search') if filters else None, '')
+        set_session_filters('clips', page, size, order, sort, search)
+        columns = {
+            'id': 'ID',
+            'broadcaster_name': 'Broadcaster',
+            'creator_name': 'Creator',
+            'title': 'Title',
+            'title_override': 'Title Override',
+            'view_count': 'Views',
+            'created_at': 'Created At',
+            'duration': 'Duration',
+            'notes': 'Notes',
+            'is_available_in_clip_player': 'In Clip Player',
+            'category': 'Category',
+            'status': 'Status',
+            'themes': 'Themes',
+            'subjects': 'Subjects',
+            'layout': 'Layout',
+            'updated_by': 'Updated By',
+            'updated_at': 'Updated At',
+            'twitch_id': 'Twitch ID',
+        }
+
+        or_filters = [
+            Clip.twitch_id.ilike(f'%{search}%'),
+            Clip.broadcaster_name.ilike(f'%{search}%'),
+            Clip.creator_name.ilike(f'%{search}%'),
+            Clip.title.ilike(f'%{search}%'),
+            Clip.title_override.ilike(f'%{search}%'),
+            Clip.notes.ilike(f'%{search}%')
+        ]
+
+        # Make sure the sort input is valid
+        if sort in columns.keys() and sort not in ['category', 'status', 'themes', 'subjects']:
+            query = (
+                Clip.query
+                .join(Status, Clip.status_id == Status.id)
+                .filter(
+                    Status.type != 'Hidden',
+                    Clip.themes.any(Theme.id == theme.id),
+                    or_(*or_filters)
+                )
+                .order_by(getattr(Clip, sort).desc() if order == 'desc' else getattr(Clip, sort).asc())
+            )
+        else:
+            # Default to sort by id
+            query = (
+                Clip.query
+                .join(Status, Clip.status_id == Status.id)
+                .filter(
+                    Status.type != 'Hidden',
+                    Clip.themes.any(Theme.id == theme.id),
+                    or_(*or_filters)
+                )
+                .order_by(Clip.id.desc() if order == 'desc' else Clip.id.desc())
+            )
+        # Default to page 1 if page number isn't valid
+        if page > math.ceil(query.count()/size) or page < 1:
+            page = 1
+        clips = db.paginate(query, page=page, per_page=size, error_out=False)
+        pages = clips.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
+        return render_template(
+            'dash/themes/view_theme.html',
+            title='Dashboard - View Theme',
+            theme=theme,
+            clips=clips,
+            page=page,
+            pages=pages,
+            size=size,
+            order=order,
+            sort=sort,
+            search=search,
+            columns=columns,
+            permissions=get_permissions()
+        )
 
 @bp.route('/dashboard/themes/create', methods=['GET', 'POST'])
 @login_required
@@ -1003,7 +1314,11 @@ def dash_themes_create():
         # theme already exists, prompt name change
         else:
             flash('Name must be unique!', 'form-error')
-    return render_template('dash/themes/create_theme.html', title='Dashboard - Create Theme', form=form)
+    return render_template(
+        'dash/themes/create_theme.html',
+        title='Dashboard - Create Theme',
+        form=form
+    )
     
 @bp.route('/dashboard/themes/<id>/edit', methods=['GET', 'POST'])
 @login_required
@@ -1040,7 +1355,11 @@ def dash_themes_edit(id):
             # theme already exists, prompt name change
             else:
                 flash('Name must be unique!', 'form-error')
-    return render_template('dash/themes/edit_theme.html', title='Dashboard - Edit Theme', form=form)
+    return render_template(
+        'dash/themes/edit_theme.html',
+        title='Dashboard - Edit Theme',
+        form=form
+    )
 
 @bp.route('/dashboard/themes/<id>/delete', methods=['GET', 'POST'])
 @login_required
@@ -1067,7 +1386,12 @@ def dash_themes_delete(id):
             db.session.delete(theme)
             db.session.commit()
             return redirect(url_for('dash.dash_themes'))
-    return render_template('dash/themes/delete_theme.html', title='Dashboard - Delete Theme', form=form, theme=theme)
+    return render_template(
+        'dash/themes/delete_theme.html',
+        title='Dashboard - Delete Theme',
+        form=form,
+        theme=theme
+    )
     
 # 
 # 
@@ -1103,51 +1427,29 @@ def dash_subjects():
         'updated_by': 'Updated By',
         'updated_at': 'Updated At'
     }
+
+    or_filters = [
+        Subject.name.ilike(f'%{search}%'),
+        Subject.subtext.ilike(f'%{search}%'),
+        Subject.keywords.ilike(f'%{search}%'),
+        Subject.notes.ilike(f'%{search}%')
+    ]
+
     # Make sure the sort input is valid
     if sort in columns.keys():
         # Sorting by clip count requires joining Clip and Subject tables
         if sort == 'clips':
             query = Subject.query.outerjoin(clip_subjects, Subject.id == clip_subjects.c.subject_id).outerjoin(Clip, Clip.id == clip_subjects.c.clip_id).group_by(Subject.id).filter(
-                or_(
-                    Subject.id.ilike(f'%{search}%'),
-                    Subject.name.ilike(f'%{search}%'),
-                    # TODO Subject.category_id.name.ilike(f'%{search}%'),
-                    Subject.subtext.ilike(f'%{search}%'),
-                    Subject.keywords.ilike(f'%{search}%'),
-                    Subject.notes.ilike(f'%{search}%'),
-                    Subject.created_by.ilike(f'%{search}%'),
-                    Subject.created_at.ilike(f'%{search}%'),
-                    Subject.updated_at.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(db.func.count(Clip.id).desc() if order == 'desc' else db.func.count(Clip.id).asc())
         else:
             query = Subject.query.filter(
-                or_(
-                    Subject.id.ilike(f'%{search}%'),
-                    Subject.name.ilike(f'%{search}%'),
-                    # TODO Subject.category_id.name.ilike(f'%{search}%'),
-                    Subject.subtext.ilike(f'%{search}%'),
-                    Subject.keywords.ilike(f'%{search}%'),
-                    Subject.notes.ilike(f'%{search}%'),
-                    Subject.created_by.ilike(f'%{search}%'),
-                    Subject.created_at.ilike(f'%{search}%'),
-                    Subject.updated_at.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(getattr(Subject, sort).desc() if order == 'desc' else getattr(Subject, sort).asc())
     else:
         # Default to sort by id
         query = Subject.query.filter(
-            or_(
-                Subject.id.ilike(f'%{search}%'),
-                Subject.name.ilike(f'%{search}%'),
-                # TODO Subject.category_id.name.ilike(f'%{search}%'),
-                Subject.subtext.ilike(f'%{search}%'),
-                Subject.keywords.ilike(f'%{search}%'),
-                Subject.notes.ilike(f'%{search}%'),
-                Subject.created_by.ilike(f'%{search}%'),
-                Subject.created_at.ilike(f'%{search}%'),
-                Subject.updated_at.ilike(f'%{search}%')
-            )
+            or_(*or_filters)
         ).order_by(Subject.id.desc() if order == 'desc' else Subject.id.asc())
     # Default to page 1 if page number isn't valid
     if page > math.ceil(query.count()/size) or page < 1:
@@ -1155,14 +1457,119 @@ def dash_subjects():
     subjects = db.paginate(query, page=page, per_page=size, error_out=False)
     pages = subjects.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
     
-    return render_template('dash/subjects/subjects.html', title='Dashboard - Subjects', subjects=subjects, page=page, pages=pages, size=size, order=order, sort=sort, search=search, columns=columns)
-    
+    return render_template(
+        'dash/subjects/subjects.html',
+        title='Dashboard - Subjects',
+        subjects=subjects,
+        page=page,
+        pages=pages,
+        size=size,
+        order=order,
+        sort=sort,
+        search=search,
+        columns=columns,
+        permissions=get_permissions()
+    )
+
+@bp.route('/dashboard/subjects/<id>')
+@login_required
+@rank_required('SUPERADMIN', 'ADMIN', 'MODERATOR')
+def dash_subjects_view(id):
+    subject = Subject.query.filter(Subject.id == id).first()
+    if subject == None:
+        return redirect(url_for('dash.dash_subjects'))
+    else:
+        filters = get_session_filters('clips')
+        page = get_value(request.args.get('page', type=int), filters.get('page') if filters else None, 1)
+        size = get_value(request.args.get('size', type=int), filters.get('size') if filters else None, 20)
+        order = get_value(request.args.get('order', type=str), filters.get('order') if filters else None, 'desc')
+        sort = get_value(request.args.get('sort', type=str), filters.get('sort') if filters else None, 'id')
+        search = get_value(request.args.get('search', type=str), filters.get('search') if filters else None, '')
+        set_session_filters('clips', page, size, order, sort, search)
+        columns = {
+            'id': 'ID',
+            'broadcaster_name': 'Broadcaster',
+            'creator_name': 'Creator',
+            'title': 'Title',
+            'title_override': 'Title Override',
+            'view_count': 'Views',
+            'created_at': 'Created At',
+            'duration': 'Duration',
+            'notes': 'Notes',
+            'is_available_in_clip_player': 'In Clip Player',
+            'category': 'Category',
+            'status': 'Status',
+            'themes': 'Themes',
+            'subjects': 'Subjects',
+            'layout': 'Layout',
+            'updated_by': 'Updated By',
+            'updated_at': 'Updated At',
+            'twitch_id': 'Twitch ID',
+        }
+
+        or_filters = [
+            Clip.twitch_id.ilike(f'%{search}%'),
+            Clip.broadcaster_name.ilike(f'%{search}%'),
+            Clip.creator_name.ilike(f'%{search}%'),
+            Clip.title.ilike(f'%{search}%'),
+            Clip.title_override.ilike(f'%{search}%'),
+            Clip.notes.ilike(f'%{search}%')
+        ]
+
+        # Make sure the sort input is valid
+        if sort in columns.keys() and sort not in ['category', 'status', 'themes', 'subjects']:
+            query = (
+                Clip.query
+                .join(Status, Clip.status_id == Status.id)
+                .filter(
+                    Status.type != 'Hidden',
+                    Clip.subjects.any(Subject.id == subject.id),
+                    or_(*or_filters)
+                )
+                .order_by(getattr(Clip, sort).desc() if order == 'desc' else getattr(Clip, sort).asc())
+            )
+        else:
+            # Default to sort by id
+            query = (
+                Clip.query
+                .join(Status, Clip.status_id == Status.id)
+                .filter(
+                    Status.type != 'Hidden',
+                    Clip.subjects.any(Subject.id == subject.id),
+                    or_(*or_filters)
+                )
+                .order_by(Clip.id.desc() if order == 'desc' else Clip.id.desc())
+            )
+        # Default to page 1 if page number isn't valid
+        if page > math.ceil(query.count()/size) or page < 1:
+            page = 1
+        clips = db.paginate(query, page=page, per_page=size, error_out=False)
+        pages = clips.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
+        return render_template(
+            'dash/subjects/view_subject.html',
+            title='Dashboard - View Subject',
+            subject=subject,
+            clips=clips,
+            page=page,
+            pages=pages,
+            size=size,
+            order=order,
+            sort=sort,
+            search=search,
+            columns=columns,
+            permissions=get_permissions()
+        )
+
 @bp.route('/dashboard/subjects/create', methods=['GET', 'POST'])
 @login_required
 @rank_required('SUPERADMIN', 'ADMIN')
 def dash_subjects_create():
     form = subjectForm()
     form.category.choices = [(c.id, c.name) for c in SubjectCategory.query.order_by('id')]
+    if request.method == 'GET':
+        category_id = request.args.get('category', type=int)
+        if category_id is not None and any(category_id == choice[0] for choice in form.category.choices):
+            form.category.data = category_id
     
     if request.method == 'POST':
         if form.cancel.data:
@@ -1187,7 +1594,11 @@ def dash_subjects_create():
         # subject already exists, prompt name change
         else:
             flash('Name must be unique!', 'form-error')
-    return render_template('dash/subjects/create_subject.html', title='Dashboard - Create Subject', form=form)
+    return render_template(
+        'dash/subjects/create_subject.html',
+        title='Dashboard - Create Subject',
+        form=form
+    )
     
 @bp.route('/dashboard/subjects/<id>/edit', methods=['GET', 'POST'])
 @login_required
@@ -1234,7 +1645,11 @@ def dash_subjects_edit(id):
             # subject already exists, prompt name change
             else:
                 flash('Name must be unique!', 'form-error')
-    return render_template('dash/subjects/edit_subject.html', title='Dashboard - Edit Subject', form=form)
+    return render_template(
+        'dash/subjects/edit_subject.html',
+        title='Dashboard - Edit Subject',
+        form=form
+    )
 
 @bp.route('/dashboard/subjects/<id>/delete', methods=['GET', 'POST'])
 @login_required
@@ -1261,7 +1676,12 @@ def dash_subjects_delete(id):
             db.session.delete(subject)
             db.session.commit()
             return redirect(url_for('dash.dash_subjects'))
-    return render_template('dash/subjects/delete_subject.html', title='Dashboard - Delete Subject', form=form, subject=subject)    
+    return render_template(
+        'dash/subjects/delete_subject.html',
+        title='Dashboard - Delete Subject',
+        form=form,
+        subject=subject
+    )
 
 # 
 # 
@@ -1293,42 +1713,27 @@ def dash_subject_categories():
         'updated_by': 'Updated By',
         'updated_at': 'Updated At'
     }
+
+    or_filters = [
+        SubjectCategory.name.ilike(f'%{search}%'),
+        SubjectCategory.notes.ilike(f'%{search}%')
+    ]
+    
     # Make sure the sort input is valid
     if sort in columns.keys():
         # Sorting by subject count requires joining Subject and SubjectCategory tables
-        if sort == 'clips':
+        if sort == 'subjects':
             query = SubjectCategory.query.outerjoin(Subject, SubjectCategory.id == Subject.category_id).group_by(SubjectCategory.id).filter(
-                or_(
-                    SubjectCategory.id.ilike(f'%{search}%'),
-                    SubjectCategory.name.ilike(f'%{search}%'),
-                    SubjectCategory.notes.ilike(f'%{search}%'),
-                    SubjectCategory.created_by.ilike(f'%{search}%'),
-                    SubjectCategory.created_at.ilike(f'%{search}%'),
-                    SubjectCategory.updated_at.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(db.func.count(Subject.id).desc() if order == 'desc' else db.func.count(Subject.id).asc())
         else:
             query = SubjectCategory.query.filter(
-                or_(
-                    SubjectCategory.id.ilike(f'%{search}%'),
-                    SubjectCategory.name.ilike(f'%{search}%'),
-                    SubjectCategory.notes.ilike(f'%{search}%'),
-                    SubjectCategory.created_by.ilike(f'%{search}%'),
-                    SubjectCategory.created_at.ilike(f'%{search}%'),
-                    SubjectCategory.updated_at.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(getattr(SubjectCategory, sort).desc() if order == 'desc' else getattr(SubjectCategory, sort).asc())
     else:
         # Default to sort by id
         query = SubjectCategory.query.filter(
-            or_(
-                SubjectCategory.id.ilike(f'%{search}%'),
-                SubjectCategory.name.ilike(f'%{search}%'),
-                SubjectCategory.notes.ilike(f'%{search}%'),
-                SubjectCategory.created_by.ilike(f'%{search}%'),
-                SubjectCategory.created_at.ilike(f'%{search}%'),
-                SubjectCategory.updated_at.ilike(f'%{search}%')
-            )
+            or_(*or_filters)
         ).order_by(SubjectCategory.id.desc() if order == 'desc' else SubjectCategory.id.asc())
     # Default to page 1 if page number isn't valid
     if page > math.ceil(query.count()/size) or page < 1:
@@ -1336,8 +1741,98 @@ def dash_subject_categories():
     subject_categories = db.paginate(query, page=page, per_page=size, error_out=False)
     pages = subject_categories.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
     
-    return render_template('dash/subject_categories/subject_categories.html', title='Dashboard - Subject Categories', subject_categories=subject_categories, page=page, pages=pages, size=size, order=order, sort=sort, search=search, columns=columns)
-   
+    return render_template(
+        'dash/subject_categories/subject_categories.html',
+        title='Dashboard - Subject Categories',
+        subject_categories=subject_categories,
+        page=page,
+        pages=pages,
+        size=size,
+        order=order,
+        sort=sort,
+        search=search,
+        columns=columns,
+        permissions=get_permissions()
+    )
+
+@bp.route('/dashboard/subject_categories/<id>')
+@login_required
+@rank_required('SUPERADMIN', 'ADMIN', 'MODERATOR')
+def dash_subject_categories_view(id):
+    filters = get_session_filters('subjects')
+    page = get_value(request.args.get('page', type=int), filters.get('page') if filters else None, 1)
+    size = get_value(request.args.get('size', type=int), filters.get('size') if filters else None, 20)
+    order = get_value(request.args.get('order', type=str), filters.get('order') if filters else None, 'asc')
+    sort = get_value(request.args.get('sort', type=str), filters.get('sort') if filters else None, 'id')
+    search = get_value(request.args.get('search', type=str), filters.get('search') if filters else None, '')
+    set_session_filters('subjects', page, size, order, sort, search)
+    columns = {
+        'id': 'ID',
+        'name': 'Name',
+        'category_id': 'Category',
+        'clips': 'Clips',
+        'subtext': 'Subtext',
+        'keywords': 'Keywords',
+        'notes': 'Notes',
+        'public': 'Public',
+        'created_by': 'Created By',
+        'created_at': 'Created At',
+        'updated_by': 'Updated By',
+        'updated_at': 'Updated At'
+    }
+    subject_category = SubjectCategory.query.filter(SubjectCategory.id == id).first()
+    if subject_category is None:
+        return redirect(url_for('dash.dash_subject_categories'))
+
+    or_filters = [
+        Subject.name.ilike(f'%{search}%'),
+        Subject.subtext.ilike(f'%{search}%'),
+        Subject.keywords.ilike(f'%{search}%'),
+        Subject.notes.ilike(f'%{search}%')
+    ]
+
+    # Make sure the sort input is valid
+    if sort in columns.keys():
+        # Sorting by clip count requires joining Clip and Subject tables
+        if sort == 'clips':
+            query = Subject.query.outerjoin(clip_subjects, Subject.id == clip_subjects.c.subject_id).outerjoin(Clip, Clip.id == clip_subjects.c.clip_id).group_by(Subject.id).filter(
+                Subject.category_id == subject_category.id,
+                or_(*or_filters)
+            ).order_by(db.func.count(Clip.id).desc() if order == 'desc' else db.func.count(Clip.id).asc())
+        else:
+            query = Subject.query.filter(
+                Subject.category_id == subject_category.id,
+                or_(*or_filters)
+            ).order_by(getattr(Subject, sort).desc() if order == 'desc' else getattr(Subject, sort).asc())
+    else:
+        # Default to sort by id
+        query = Subject.query.filter(
+            Subject.category_id == subject_category.id,
+            or_(*or_filters)
+        ).order_by(Subject.id.desc() if order == 'desc' else Subject.id.asc())
+
+    # Default to page 1 if page number isn't valid
+    if page > math.ceil(query.count()/size) or page < 1:
+        page = 1
+    subjects = db.paginate(query, page=page, per_page=size, error_out=False)
+    pages = subjects.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
+
+    return render_template(
+        'dash/subject_categories/view_subject_category.html',
+        title=f'{subject_category.name} - Dashboard',
+        subject_category=subject_category,
+        subjects=subjects,
+        page=page,
+        pages=pages,
+        size=size,
+        order=order,
+        sort=sort,
+        search=search,
+        columns=columns,
+        permissions=get_permissions(),
+        info_panel_blocked_items=['subjects']
+    )
+
 @bp.route('/dashboard/subject_categories/create', methods=['GET', 'POST'])
 @login_required
 @rank_required('SUPERADMIN', 'ADMIN')
@@ -1363,7 +1858,11 @@ def dash_subject_categories_create():
         # subject category already exists, prompt name change
         else:
             flash('Name must be unique!', 'form-error')
-    return render_template('dash/subject_categories/create_subject_category.html', title='Dashboard - Create Subject Category', form=form)
+    return render_template(
+        'dash/subject_categories/create_subject_category.html',
+        title='Dashboard - Create Subject Category',
+        form=form
+    )
     
 @bp.route('/dashboard/subject_categories/<id>/edit', methods=['GET', 'POST'])
 @login_required
@@ -1401,7 +1900,11 @@ def dash_subject_categories_edit(id):
             # subject category already exists, prompt name change
             else:
                 flash('Name must be unique!', 'form-error')
-    return render_template('dash/subject_categories/edit_subject_category.html', title='Dashboard - Edit Subject Category', form=form)
+    return render_template(
+        'dash/subject_categories/edit_subject_category.html',
+        title='Dashboard - Edit Subject Category',
+        form=form
+    )
 
 @bp.route('/dashboard/subject_categories/<id>/delete', methods=['GET', 'POST'])
 @login_required
@@ -1428,8 +1931,12 @@ def dash_subject_categories_delete(id):
             db.session.delete(subject_category)
             db.session.commit()
             return redirect(url_for('dash.dash_subject_categories'))
-    return render_template('dash/subject_categories/delete_subject_category.html', title='Dashboard - Delete Subject Category', form=form, subject_category=subject_category)    
-
+    return render_template(
+        'dash/subject_categories/delete_subject_category.html',
+        title='Dashboard - Delete Subject Category',
+        form=form,
+        subject_category=subject_category
+    )
 
 # 
 # 
@@ -1463,48 +1970,29 @@ def dash_statuslabels():
         'updated_by': 'Updated By',
         'updated_at': 'Updated At'
     }
+
+    or_filters = [
+        Status.name.ilike(f'%{search}%'),
+        Status.type.ilike(f'%{search}%'),
+        Status.color.ilike(f'%{search}%'),
+        Status.notes.ilike(f'%{search}%')
+    ]
+
     # Make sure the sort input is valid
     if sort in columns.keys():
         # Sorting by clip count requires joining Clip and Status tables
         if sort == 'clips':
             query = Status.query.outerjoin(Clip, Status.id == Clip.status_id).group_by(Status.id).filter(
-                or_(
-                    Status.id.ilike(f'%{search}%'),
-                    Status.name.ilike(f'%{search}%'),
-                    Status.type.ilike(f'%{search}%'),
-                    Status.color.ilike(f'%{search}%'),
-                    Status.notes.ilike(f'%{search}%'),
-                    Status.created_by.ilike(f'%{search}%'),
-                    Status.created_at.ilike(f'%{search}%'),
-                    Status.updated_at.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(func.count(Clip.id).desc() if order == 'desc' else func.count(Clip.id).asc())
         else:
             query = Status.query.filter(
-                or_(
-                    Status.id.ilike(f'%{search}%'),
-                    Status.name.ilike(f'%{search}%'),
-                    Status.type.ilike(f'%{search}%'),
-                    Status.color.ilike(f'%{search}%'),
-                    Status.notes.ilike(f'%{search}%'),
-                    Status.created_by.ilike(f'%{search}%'),
-                    Status.created_at.ilike(f'%{search}%'),
-                    Status.updated_at.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(getattr(Status, sort).desc() if order == 'desc' else getattr(Status, sort).asc())
     else:
         # Default to sort by id
         query = Status.query.filter(
-            or_(
-                Status.id.ilike(f'%{search}%'),
-                Status.name.ilike(f'%{search}%'),
-                Status.type.ilike(f'%{search}%'),
-                Status.color.ilike(f'%{search}%'),
-                Status.notes.ilike(f'%{search}%'),
-                Status.created_by.ilike(f'%{search}%'),
-                Status.created_at.ilike(f'%{search}%'),
-                Status.updated_at.ilike(f'%{search}%')
-            )
+            or_(*or_filters)
         ).order_by(Status.id.desc() if order == 'desc' else Status.id.asc())
 
     # compute clip counts in one query to avoid lazy reload for each status label
@@ -1517,7 +2005,19 @@ def dash_statuslabels():
         status.clip_count = clip_counts.get(status.id, 0)
     pages = status_labels.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
     
-    return render_template('dash/statuslabels/statuslabels.html', title='Dashboard - Status Labels', status_labels=status_labels, page=page, pages=pages, size=size, order=order, sort=sort, search=search, columns=columns)
+    return render_template(
+        'dash/statuslabels/statuslabels.html',
+        title='Dashboard - Status Labels',
+        status_labels=status_labels,
+        page=page,
+        pages=pages,
+        size=size,
+        order=order,
+        sort=sort,
+        search=search,
+        columns=columns,
+        permissions=get_permissions()
+    )
     
 @bp.route('/dashboard/statuslabels/create', methods=['GET', 'POST'])
 @login_required
@@ -1546,12 +2046,16 @@ def dash_statuslabels_create():
         # status already exists, prompt name change
         else:
             flash('Name must be unique!', 'form-error')
-    return render_template('dash/statuslabels/create_statuslabel.html', title='Dashboard - Create Status Label', form=form)
+    return render_template(
+        'dash/statuslabels/create_statuslabel.html',
+        title='Dashboard - Create Status Label',
+        form=form
+    )
     
 @bp.route('/dashboard/statuslabels/<id>', methods=['GET', 'POST'])
 @login_required
 @rank_required('SUPERADMIN', 'ADMIN', 'MODERATOR')
-def dash_statuslabels_clips(id):
+def dash_statuslabels_view(id):
     filters = get_session_filters('clips')
     page = get_value(request.args.get('page', type=int), filters.get('page') if filters else None, 1)
     size = get_value(request.args.get('size', type=int), filters.get('size') if filters else None, 20)
@@ -1579,37 +2083,27 @@ def dash_statuslabels_clips(id):
         'updated_at': 'Updated At',
         'twitch_id': 'Twitch ID',
     }
+
+    or_filters = [
+        Clip.twitch_id.ilike(f'%{search}%'),
+        Clip.broadcaster_name.ilike(f'%{search}%'),
+        Clip.creator_name.ilike(f'%{search}%'),
+        Clip.title.ilike(f'%{search}%'),
+        Clip.title_override.ilike(f'%{search}%'),
+        Clip.notes.ilike(f'%{search}%')
+    ]
+
     statuslabel = Status.query.filter(Status.id == id).first()
     # Make sure the sort input is valid
     if sort in columns.keys() and sort not in ['category', 'status', 'themes', 'subjects']:
         query = Clip.query.filter(
-            or_(
-                Clip.twitch_id.ilike(f'%{search}%'),
-                Clip.broadcaster_name.ilike(f'%{search}%'),
-                Clip.creator_name.ilike(f'%{search}%'),
-                Clip.title.ilike(f'%{search}%'),
-                Clip.title_override.ilike(f'%{search}%'),
-                Clip.notes.ilike(f'%{search}%'),
-                # Clip.category.ilike(f'%{search}%'),
-                # Clip.themes.ilike(f'%{search}%'),
-                # Clip.subjects.ilike(f'%{search}%')
-            ),
+            or_(*or_filters),
             Clip.status_id == id
         ).order_by(getattr(Clip, sort).desc() if order == 'desc' else getattr(Clip, sort).asc())
     else:
         # Default to sort by id
         query = Clip.query.filter(
-            or_(
-                Clip.twitch_id.ilike(f'%{search}%'),
-                Clip.broadcaster_name.ilike(f'%{search}%'),
-                Clip.creator_name.ilike(f'%{search}%'),
-                Clip.title.ilike(f'%{search}%'),
-                Clip.title_override.ilike(f'%{search}%'),
-                Clip.notes.ilike(f'%{search}%'),
-                # Clip.category.ilike(f'%{search}%'),
-                # Clip.themes.ilike(f'%{search}%'),
-                # Clip.subjects.ilike(f'%{search}%')
-            ),
+            or_(*or_filters),
             Clip.status_id == id
         ).order_by(Clip.id.desc() if order == 'desc' else Clip.id.asc())
     # Default to page 1 if page number isn't valid
@@ -1618,7 +2112,20 @@ def dash_statuslabels_clips(id):
     clips = db.paginate(query, page=page, per_page=size, error_out=False)
     pages = clips.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
     
-    return render_template('dash/statuslabels/statuslabel_clips.html', title=f'Dashboard - {statuslabel.name}', header=statuslabel.name, clips=clips, page=page, pages=pages, size=size, order=order, sort=sort, search=search, columns=columns)
+    return render_template(
+        'dash/statuslabels/view_statuslabel.html',
+        title=f'Dashboard - {statuslabel.name}',
+        statuslabel=statuslabel,
+        clips=clips,
+        page=page,
+        pages=pages,
+        size=size,
+        order=order,
+        sort=sort,
+        search=search,
+        columns=columns,
+        permissions=get_permissions()
+    )
 
 @bp.route('/dashboard/statuslabels/<id>/edit', methods=['GET', 'POST'])
 @login_required
@@ -1660,7 +2167,11 @@ def dash_statuslabels_edit(id):
             # status already exists, prompt name change
             else:
                 flash('Name must be unique!', 'form-error')
-    return render_template('dash/statuslabels/edit_statuslabel.html', title='Dashboard - Edit Status Label', form=form)
+    return render_template(
+        'dash/statuslabels/edit_statuslabel.html',
+        title='Dashboard - Edit Status Label',
+        form=form
+    )
 
 @bp.route('/dashboard/statuslabels/<id>/delete', methods=['GET', 'POST'])
 @login_required
@@ -1690,7 +2201,12 @@ def dash_statuslabels_delete(id):
             db.session.delete(status)
             db.session.commit()
             return redirect(url_for('dash.dash_statuslabels'))
-    return render_template('dash/statuslabels/delete_statuslabel.html', title='Dashboard - Delete Status Label', form=form, status=status)
+    return render_template(
+        'dash/statuslabels/delete_statuslabel.html',
+        title='Dashboard - Delete Status Label',
+        form=form,
+        status=status
+    )
 
 # 
 # 
@@ -1722,42 +2238,27 @@ def dash_layouts():
         'updated_by': 'Updated By',
         'updated_at': 'Updated At'
     }
+
+    or_filters = [
+        Layout.name.ilike(f'%{search}%'),
+        Layout.notes.ilike(f'%{search}%')
+    ]
+
     # Make sure the sort input is valid
     if sort in columns.keys():
         # Sorting by clip count requires joining Clip and Layout tables
         if sort == 'clips':
             query = Layout.query.outerjoin(Clip, Layout.id == Clip.layout_id).group_by(Layout.id).filter(
-                or_(
-                    Layout.id.ilike(f'%{search}%'),
-                    Layout.name.ilike(f'%{search}%'),
-                    Layout.notes.ilike(f'%{search}%'),
-                    Layout.created_by.ilike(f'%{search}%'),
-                    Layout.created_at.ilike(f'%{search}%'),
-                    Layout.updated_at.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(db.func.count(Clip.id).desc() if order == 'desc' else db.func.count(Clip.id).asc())
         else:
             query = Layout.query.filter(
-                or_(
-                    Layout.id.ilike(f'%{search}%'),
-                    Layout.name.ilike(f'%{search}%'),
-                    Layout.notes.ilike(f'%{search}%'),
-                    Layout.created_by.ilike(f'%{search}%'),
-                    Layout.created_at.ilike(f'%{search}%'),
-                    Layout.updated_at.ilike(f'%{search}%')
-                )
+                or_(*or_filters)
             ).order_by(getattr(Layout, sort).desc() if order == 'desc' else getattr(Layout, sort).asc())
     else:
         # Default to sort by id
         query = Layout.query.filter(
-            or_(
-                Layout.id.ilike(f'%{search}%'),
-                Layout.name.ilike(f'%{search}%'),
-                Layout.notes.ilike(f'%{search}%'),
-                Layout.created_by.ilike(f'%{search}%'),
-                Layout.created_at.ilike(f'%{search}%'),
-                Layout.updated_at.ilike(f'%{search}%')
-            )
+            or_(*or_filters)
         ).order_by(Layout.id.desc() if order == 'desc' else Layout.id.asc())
     # Default to page 1 if page number isn't valid
     if page > math.ceil(query.count()/size) or page < 1:
@@ -1765,7 +2266,108 @@ def dash_layouts():
     layouts = db.paginate(query, page=page, per_page=size, error_out=False)
     pages = layouts.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
     
-    return render_template('dash/layouts/layouts.html', title='Dashboard - Layouts', layouts=layouts, page=page, pages=pages, size=size, order=order, sort=sort, search=search, columns=columns)
+    return render_template(
+        'dash/layouts/layouts.html',
+        title='Dashboard - Layouts',
+        layouts=layouts,
+        page=page,
+        pages=pages,
+        size=size,
+        order=order,
+        sort=sort,
+        search=search,
+        columns=columns,
+        permissions=get_permissions()
+    )
+
+@bp.route('/dashboard/layouts/<id>')
+@login_required
+@rank_required('SUPERADMIN', 'ADMIN', 'MODERATOR')
+def dash_layouts_view(id):
+    layout = Layout.query.filter(Layout.id == id).first()
+    if layout == None:
+        return redirect(url_for('dash.dash_layouts'))
+    else:
+        filters = get_session_filters('clips')
+        page = get_value(request.args.get('page', type=int), filters.get('page') if filters else None, 1)
+        size = get_value(request.args.get('size', type=int), filters.get('size') if filters else None, 20)
+        order = get_value(request.args.get('order', type=str), filters.get('order') if filters else None, 'desc')
+        sort = get_value(request.args.get('sort', type=str), filters.get('sort') if filters else None, 'id')
+        search = get_value(request.args.get('search', type=str), filters.get('search') if filters else None, '')
+        set_session_filters('clips', page, size, order, sort, search)
+        columns = {
+            'id': 'ID',
+            'broadcaster_name': 'Broadcaster',
+            'creator_name': 'Creator',
+            'title': 'Title',
+            'title_override': 'Title Override',
+            'view_count': 'Views',
+            'created_at': 'Created At',
+            'duration': 'Duration',
+            'notes': 'Notes',
+            'is_available_in_clip_player': 'In Clip Player',
+            'category': 'Category',
+            'status': 'Status',
+            'themes': 'Themes',
+            'subjects': 'Subjects',
+            'layout': 'Layout',
+            'updated_by': 'Updated By',
+            'updated_at': 'Updated At',
+            'twitch_id': 'Twitch ID',
+        }
+
+        or_filters = [
+            Clip.twitch_id.ilike(f'%{search}%'),
+            Clip.broadcaster_name.ilike(f'%{search}%'),
+            Clip.creator_name.ilike(f'%{search}%'),
+            Clip.title.ilike(f'%{search}%'),
+            Clip.title_override.ilike(f'%{search}%'),
+            Clip.notes.ilike(f'%{search}%')
+        ]
+
+        # Make sure the sort input is valid
+        if sort in columns.keys() and sort not in ['category', 'status', 'themes', 'subjects']:
+            query = (
+                Clip.query
+                .join(Status, Clip.status_id == Status.id)
+                .filter(
+                    Status.type != 'Hidden',
+                    Clip.layout_id == layout.id,
+                    or_(*or_filters)
+                )
+                .order_by(getattr(Clip, sort).desc() if order == 'desc' else getattr(Clip, sort).asc())
+            )
+        else:
+            # Default to sort by id
+            query = (
+                Clip.query
+                .join(Status, Clip.status_id == Status.id)
+                .filter(
+                    Status.type != 'Hidden',
+                    Clip.layout_id == layout.id,
+                    or_(*or_filters)
+                )
+                .order_by(Clip.id.desc() if order == 'desc' else Clip.id.desc())
+            )
+        # Default to page 1 if page number isn't valid
+        if page > math.ceil(query.count()/size) or page < 1:
+            page = 1
+        clips = db.paginate(query, page=page, per_page=size, error_out=False)
+        pages = clips.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
+        return render_template(
+            'dash/layouts/view_layout.html',
+            title='Dashboard - View Layout',
+            layout=layout,
+            clips=clips,
+            page=page,
+            pages=pages,
+            size=size,
+            order=order,
+            sort=sort,
+            search=search,
+            columns=columns,
+            permissions=get_permissions()
+        )
 
 @bp.route('/dashboard/layouts/create', methods=['GET', 'POST'])
 @login_required
@@ -1792,7 +2394,11 @@ def dash_layouts_create():
         # layout already exists, prompt name change
         else:
             flash('Name must be unique!', 'form-error')
-    return render_template('dash/layouts/create_layout.html', title='Dashboard - Create Layout', form=form)
+    return render_template(
+        'dash/layouts/create_layout.html',
+        title='Dashboard - Create Layout',
+        form=form
+    )
 
 @bp.route('/dashboard/layouts/<id>/edit', methods=['GET', 'POST'])
 @login_required
@@ -1829,7 +2435,11 @@ def dash_layouts_edit(id):
             # layout already exists, prompt name change
             else:
                 flash('Name must be unique!', 'form-error')
-    return render_template('dash/layouts/edit_layout.html', title='Dashboard - Edit Layout', form=form)
+    return render_template(
+        'dash/layouts/edit_layout.html',
+        title='Dashboard - Edit Layout',
+        form=form
+    )
 
 @bp.route('/dashboard/layouts/<id>/delete', methods=['GET', 'POST'])
 @login_required
@@ -1856,7 +2466,12 @@ def dash_layouts_delete(id):
             db.session.delete(layout)
             db.session.commit()
             return redirect(url_for('dash.dash_layouts'))
-    return render_template('dash/layouts/delete_layout.html', title='Dashboard - Delete Layout', form=form, layout=layout)
+    return render_template(
+        'dash/layouts/delete_layout.html',
+        title='Dashboard - Delete Layout',
+        form=form,
+        layout=layout
+    )
 
 # 
 #
@@ -1888,31 +2503,26 @@ def dash_reports_activity():
         'row_twitch_id': 'Row Twitch ID',
         'changes_json': 'Changed'
     }
+
+    or_filters = [
+        ActivityLog.id.ilike(f'%{search}%'),
+        ActivityLog.table_name.ilike(f'%{search}%'),
+        ActivityLog.row_id.ilike(f'%{search}%'),
+        ActivityLog.row_twitch_id.ilike(f'%{search}%'),
+        ActivityLog.timestamp.ilike(f'%{search}%'),
+        ActivityLog.action.ilike(f'%{search}%'),
+        ActivityLog.changes.ilike(f'%{search}%')
+    ]
+
     # Make sure the sort input is valid
     if sort in columns.keys() and sort != 'changes_json':
         query = ActivityLog.query.filter(
-            or_(
-                ActivityLog.id.ilike(f'%{search}%'),
-                ActivityLog.table_name.ilike(f'%{search}%'),
-                ActivityLog.row_id.ilike(f'%{search}%'),
-                ActivityLog.row_twitch_id.ilike(f'%{search}%'),
-                ActivityLog.timestamp.ilike(f'%{search}%'),
-                ActivityLog.action.ilike(f'%{search}%'),
-                ActivityLog.changes.ilike(f'%{search}%')
-            )
+            or_(*or_filters)
         ).order_by(getattr(ActivityLog, sort).desc() if order == 'desc' else getattr(ActivityLog, sort).asc())
     else:
         # Default to sort by id
         query = ActivityLog.query.filter(
-            or_(
-                ActivityLog.id.ilike(f'%{search}%'),
-                ActivityLog.table_name.ilike(f'%{search}%'),
-                ActivityLog.row_id.ilike(f'%{search}%'),
-                ActivityLog.row_twitch_id.ilike(f'%{search}%'),
-                ActivityLog.timestamp.ilike(f'%{search}%'),
-                ActivityLog.action.ilike(f'%{search}%'),
-                ActivityLog.changes.ilike(f'%{search}%')
-            )
+            or_(*or_filters)
         ).order_by(ActivityLog.id.asc() if order == 'asc' else ActivityLog.id.desc())
     # Default to page 1 if page number isn't valid
     if page > math.ceil(query.count()/size) or page < 1:
@@ -1926,7 +2536,18 @@ def dash_reports_activity():
 
     pages = activities.iter_pages(left_edge=2, left_current=1, right_edge=2, right_current=1)
     
-    return render_template('dash/reports/activity.html', title='Dashboard - Activity Report', activities=activities, page=page, pages=pages, size=size, order=order, sort=sort, search=search, columns=columns)
+    return render_template(
+        'dash/reports/activity.html', 
+        title='Dashboard - Activity Report',
+        activities=activities,
+        page=page,
+        pages=pages,
+        size=size,
+        order=order,
+        sort=sort,
+        search=search,
+        columns=columns
+    )
 
 @bp.route('/dashboard/reports/goaccess', methods=['GET'])
 @login_required

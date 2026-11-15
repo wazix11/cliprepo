@@ -3,13 +3,13 @@
 {% from "dash/macros/table.html" import render_table %}
 
 {% block dash_content %}
-    {{ render_header("Status Labels", button_text="Create", button_url=url_for('dash.dash_statuslabels_create')) }}
+    {{ render_header("Status Labels", permissions=permissions.statuses, button_text="Create") }}
     
     <section class="main-content">
         <div class="row">
             {% call render_box("col-md-9") %}
                 {% call(label) render_table(
-                    data=status_labels,
+                    data_obj=status_labels,
                     id="statusLabelTable",
                     columns=columns,
                     size=size,
@@ -23,7 +23,13 @@
                     pagination=True
                 ) %}
                     <td>{{ label.id }}</td>
-                    <td><a href="{{ url_for('dash.dash_statuslabels_clips', id=label.id) }}">{{ label.name }}</a></td>
+                    <td>
+                        {% if permissions.statuses.can_view %}
+                            <a href="{{ label.view_url() }}">{{ label.name }}</a>
+                        {% else %}
+                            {{ label.name }}
+                        {% endif %}
+                    </td>
                     <td>{{ label.type }}</td>
                     <td>{{ label.clip_count }}</td>
                     <td class="table-color">
@@ -31,18 +37,32 @@
                         {{ label.color }}
                     </td>
                     <td>{{ label.notes }}</td>
-                    <td>{{ label.created_by_user.display_name }}</td>
+                    <td>
+                        {% if permissions.users.can_view and label.created_by_user %}
+                            <a href="{{ label.created_by_user.view_url() }}">{{ label.created_by_user.display_name }}</a>
+                        {% else %}
+                            {{ label.created_by_user.display_name }}
+                        {% endif %}
+                    </td>
                     <td>{{ label.created_at }}</td>
-                    <td>{{ label.updated_by_user.display_name }}</td>
+                    <td>
+                        {% if permissions.users.can_view and label.updated_by_user %}
+                            <a href="{{ label.updated_by_user.view_url() }}">{{ label.updated_by_user.display_name }}</a>
+                        {% else %}
+                            {{ label.updated_by_user.display_name }}
+                        {% endif %}
+                    </td>
                     <td>{{ label.updated_at }}</td>
                     <td class="table-actions">
-                        <a href="{{ url_for('dash.dash_statuslabels_edit', id=label.id) }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
-                        {% if current_user.rank_id >= 3 %}
-                            {% if label.clip_count > 0 %}
-                                <a href="{{ url_for('dash.dash_statuslabels_delete', id=label.id) }}" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
-                            {% else %}
-                                <a href="{{ url_for('dash.dash_statuslabels_delete', id=label.id) }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
-                            {% endif %}
+                        {% if permissions.statuses.can_edit %}
+                            <a href="{{ label.edit_url() }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% else %}
+                            <a href="#" class="btn btn-alveus-green disabled" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% endif %}
+                        {% if label.is_deletable(user=current_user, clip_count=label.clip_count) %}
+                            <a href="{{ label.delete_url() }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
+                        {% else %}
+                            <a href="#" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
                         {% endif %}
                     </td>
                 {% endcall %}

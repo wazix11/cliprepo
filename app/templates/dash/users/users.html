@@ -9,7 +9,7 @@
         <div class="row">
             {% call render_box("col-md-12") %}
                 {% call(user) render_table(
-                    data=users,
+                    data_obj=users,
                     id="userTable",
                     columns=columns,
                     size=size,
@@ -24,25 +24,37 @@
                 ) %}
                     <td>{{ user.id }}</td>
                     <td>{{ user.twitch_id }}</td>
-                    <td>{{ user.display_name }}</td>
+                    <td>
+                        {% if permissions.users.can_view %}
+                            <a href="{{ user.view_url() }}">{{ user.display_name }}</a>
+                        {% else %}
+                            {{ user.display_name }}
+                        {% endif %}
+                    </td>
                     <td>{{ user.contributions }}</td>
                     <td>{{ user.created_clips|length }}</td>
                     <td>{{ user.notes }}</td>
                     <td>{{ user.rank.name }}</td>
                     <td>{{ user.login_enabled }}</td>
                     <td>{{ user.last_verified }}</td>
-                    <td>{{ user.updated_by_user.display_name }}</td>
+                    <td>
+                        {% if permissions.users.can_view and user.updated_by_user %}
+                            <a href="{{ user.updated_by_user.view_url() }}">{{ user.updated_by_user.display_name }}</a>
+                        {% else %}
+                            {{ user.updated_by_user.display_name }}
+                        {% endif %}
+                    </td>
                     <td>{{ user.updated_at }}</td>
                     <td class="table-actions">
-                        {% if current_user.rank_id >= 3 and current_user.rank_id > user.rank.id or current_user.rank_id == 4 %}
-                            <a href="{{ url_for('dash.dash_users_edit', id=user.id) }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% if permissions.users.can_edit %}
+                            <a href="{{ user.edit_url() }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
                         {% else %}
-                            <a href="{{ url_for('dash.dash_users_edit', id=user.id) }}" class="btn btn-alveus-green disabled" role="button"><i class="fa-solid fa-pen"></i></a>
+                            <a href="#" class="btn btn-alveus-green disabled" role="button"><i class="fa-solid fa-pen"></i></a>
                         {% endif %}
-                        {% if current_user.rank_id < 4 %}
-                            <a href="{{ url_for('dash.dash_users_delete', id=user.id) }}" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
+                        {% if user.is_deletable(user=current_user) %}
+                            <a href="{{ user.delete_url() }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
                         {% else %}
-                            <a href="{{ url_for('dash.dash_users_delete', id=user.id) }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
+                            <a href="#" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
                         {% endif %}
                     </td>
                 {% endcall %}

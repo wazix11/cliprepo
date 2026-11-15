@@ -3,13 +3,13 @@
 {% from "dash/macros/table.html" import render_table %}
 
 {% block dash_content %}
-    {{ render_header("Subject Categories", button_text="Create", button_url=url_for('dash.dash_subject_categories_create')) }}
+    {{ render_header("Subject Categories", permissions=permissions.subject_categories, button_text="Create") }}
     
     <section class="main-content">
         <div class="row">
             {% call render_box("col-md-12") %}
                 {% call(subject_category) render_table(
-                    data=subject_categories,
+                    data_obj=subject_categories,
                     id="subjectCategoryTable",
                     columns=columns,
                     size=size,
@@ -20,24 +20,45 @@
                     actions_location="end",
                     toolbar=True,
                     pages=pages,
-                    pagination=True
+                    pagination=True,
+                    unsortable_cols=[]
                 ) %}
                     <td>{{ subject_category.id }}</td>
-                    <td>{{ subject_category.name }}</td>
+                    <td>
+                        {% if permissions.subject_categories.can_view %}
+                            <a href="{{ subject_category.view_url() }}">{{ subject_category.name }}</a>
+                        {% else %}
+                            {{ subject_category.name }}
+                        {% endif %}
+                    </td>
                     <td>{{ subject_category.subjects|length }}</td>
                     <td>{{ subject_category.notes }}</td>
-                    <td>{{ subject_category.created_by_user.display_name }}</td>
+                    <td>
+                        {% if permissions.users.can_view and subject_category.created_by_user %}
+                            <a href="{{ subject_category.created_by_user.view_url() }}">{{ subject_category.created_by_user.display_name }}</a>
+                        {% else %}
+                            {{ subject_category.created_by_user.display_name }}
+                        {% endif %}
+                    </td>
                     <td>{{ subject_category.created_at }}</td>
-                    <td>{{ subject_category.updated_by_user.display_name }}</td>
+                    <td>
+                        {% if permissions.users.can_view and subject_category.updated_by_user %}
+                            <a href="{{ subject_category.updated_by_user.view_url() }}">{{ subject_category.updated_by_user.display_name }}</a>
+                        {% else %}
+                            {{ subject_category.updated_by_user.display_name }}
+                        {% endif %}
+                    </td>
                     <td>{{ subject_category.updated_at }}</td>
                     <td class="table-actions">
-                        <a href="{{ url_for('dash.dash_subject_categories_edit', id=subject_category.id) }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
-                        {% if current_user.rank_id >= 3 %}
-                            {% if subject_category.subjects|length > 0 %}
-                                <a href="{{ url_for('dash.dash_subject_categories_delete', id=subject_category.id) }}" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
-                            {% else %}
-                                <a href="{{ url_for('dash.dash_subject_categories_delete', id=subject_category.id) }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
-                            {% endif %}
+                        {% if permissions.subject_categories.can_edit %}
+                            <a href="{{ subject_category.edit_url() }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% else %}
+                            <a href="#" class="btn btn-alveus-green disabled" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% endif %}
+                        {% if subject_category.is_deletable(user=current_user) %}
+                            <a href="{{ subject_category.delete_url() }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
+                        {% else %}
+                            <a href="#" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
                         {% endif %}
                     </td>
                 {% endcall %}

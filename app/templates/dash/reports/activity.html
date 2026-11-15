@@ -9,7 +9,7 @@
         <div class="row">
             {% call render_box("col-md-12") %}
                 {% call(activity) render_table(
-                    data=activities,
+                    data_obj=activities,
                     id="activityTable",
                     columns=columns,
                     size=size,

@@ -1,6 +1,7 @@
 // Sidebar toggle
 const hamBurger = document.querySelector(".toggle-btn");
-const sidebar = document.querySelector("#sidebar");
+const sidebar = document.querySelector(".main-sidebar");
+const main = document.querySelector(".main");
 
 // Check localStorage for the sidebar state
 document.addEventListener("DOMContentLoaded", function () {
@@ -11,9 +12,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // Apply the saved state
   if (isExpanded === "true") {
-    sidebar.classList.add("expand");
+    sidebar.classList.add("sidebar-expand");
+    main.classList.add("sidebar-expand");
   } else {
-    sidebar.classList.remove("expand");
+    sidebar.classList.remove("sidebar-expand");
+    main.classList.remove("sidebar-expand");
   }
 
   // Re-enable the transition after a short delay
@@ -26,10 +29,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
 // Toggle sidebar and save the state to localStorage
 hamBurger.addEventListener("click", function () {
-  sidebar.classList.toggle("expand");
+  sidebar.classList.toggle("sidebar-expand");
+  main.classList.toggle("sidebar-expand");
 
   // Save the current state in localStorage
-  const isExpanded = sidebar.classList.contains("expand");
+  const isExpanded = sidebar.classList.contains("sidebar-expand");
   localStorage.setItem("sidebar-expanded", isExpanded);
 });
 
@@ -94,5 +98,48 @@ document.addEventListener('DOMContentLoaded', function () {
     if (event.key === 'Enter') {
       filter_button.click();
     }
+  });
+});
+
+// Info panel toggle
+function checkInfoSidePanel() {
+  var side_panel_state = localStorage.getItem("side_panel_state");
+
+  if (side_panel_state == 'collapsed') {
+    collapseInfoSidePanel();
+  } else {
+    expandInfoSidePanel();
+  }
+}
+
+function toggleInfoSidePanel() {
+  var side_panel_state = localStorage.getItem("side_panel_state");
+
+  if (side_panel_state == 'expanded') {
+    localStorage.setItem("side_panel_state", 'collapsed');
+  } else {
+    localStorage.setItem("side_panel_state", 'expanded');
+  }
+
+  checkInfoSidePanel();
+}
+
+function collapseInfoSidePanel() {
+  $('.side-box').removeClass('expanded').hide();
+  $('.main-panel').removeClass('col-md-9').addClass('col-md-12');
+  $("#toggle-info-panel-button").addClass('fa-square-caret-left').removeClass('fa-square-caret-right');
+}
+
+function expandInfoSidePanel() {
+  $('.side-box').fadeIn("fast").addClass('expanded');
+  $('.main-panel').removeClass('col-md-12').addClass('col-md-9');
+  $("#toggle-info-panel-button").addClass('fa-square-caret-right').removeClass('fa-square-caret-left');
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  checkInfoSidePanel();
+
+  $("#toggle-info-panel-button").click(function () {
+    toggleInfoSidePanel();
   });
 });

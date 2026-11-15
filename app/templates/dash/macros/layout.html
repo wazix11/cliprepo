@@ -1,22 +1,67 @@
 {# Renders the header section for dashboard pages #}
-{% macro render_header(title, button_text=None, button_url="#", button_toggle=None, button_target=None) %}
+{% macro render_header(
+    title, 
+    permissions=none, 
+    button_text=none, 
+    button_url_params=none, 
+    button_toggle=none, 
+    button_target=none, 
+    has_info_panel=false
+    ) 
+%}
 <section class="content-header">
     <h3>{{ title }}</h3>
-    {% if button_text %}
-        {% if button_toggle and button_target %}
-            <button class="btn btn-alveus-tan" data-bs-toggle="{{ button_toggle }}" data-bs-target="{{ button_target }}">{{ button_text }}</button>
-        {% else %}
-            <a href="{{ button_url }}"><button class="btn btn-alveus-tan">{{ button_text }}</button></a>
+    <div class="pull-right">
+        {% if button_text %}
+            {% if button_toggle and button_target %}
+                <button class="btn btn-alveus-tan" data-bs-toggle="{{ button_toggle }}" data-bs-target="{{ button_target }}">{{ button_text }}</button>
+            {% else %}
+                {% if permissions.can_create and permissions.create_url %}
+                    {% if button_url_params %}
+                        <a href="{{ permissions.create_url }}{{ button_url_params }}"><button class="btn btn-alveus-tan">{{ button_text }}</button></a>
+                    {% else %}
+                        <a href="{{ permissions.create_url }}"><button class="btn btn-alveus-tan">{{ button_text }}</button></a>
+                    {% endif %}
+                {% endif %}
+            {% endif %}
         {% endif %}
-    {% endif %}
+        {% if has_info_panel %}
+            <button id="toggle-info-panel-button" 
+                    class="pull-right fa-regular" 
+                    type="button" 
+                    title="Show/Hide More Information" 
+                    style="background: none; border: 0; padding: 0; padding-left: 1rem;">
+            </button>
+        {% endif %}
+    </div>
 </section>
 {% endmacro %}
 
 {# Renders the standard box with customizable column sizing #}
-{% macro render_box(column_class) %}
+{% macro render_box(
+    column_class, 
+    box_style=none, 
+    box_body_style=none
+    ) 
+%}
 <div class="{{ column_class }}">
-    <div class="box box-light">
-        <div class="box-body">
+    <div class="box box-light"{% if box_style %} style="{{ box_style }}"{% endif %}>
+        <div class="box-body"{% if box_body_style %} style="{{ box_body_style }}"{% endif %}>
+            {{ caller() }}
+        </div>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro render_side_box(
+    column_class, 
+    box_style=none, 
+    box_body_style=none
+    ) 
+%}
+<div class="{{ column_class }}">
+    <div class="box box-light side-box"{% if box_style %} style="{{ box_style }}"{% endif %}>
+        <div class="box-body"{% if box_body_style %} style="{{ box_body_style }}"{% endif %}>
             {{ caller() }}
         </div>
     </div>

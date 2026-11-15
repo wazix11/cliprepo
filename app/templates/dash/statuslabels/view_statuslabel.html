@@ -1,0 +1,35 @@
+{% extends "dash/dashboard_base.html" %}
+{% from "dash/macros/layout.html" import render_header, render_box, render_side_box %}
+{% from "dash/macros/table.html" import render_table %}
+{% from "dash/macros/info_panel.html" import render_info_panel %}
+{% from "dash/macros/clip_table.html" import render_clip_rows %}
+
+{% block dash_content %}
+    {{ render_header(statuslabel.name, has_info_panel=true) }}
+
+    <section class="main-content">
+        <div class="row">
+            {% call render_box("main-panel col-md-9") %}
+                {% call(clip) render_table(
+                    data_obj=clips,
+                    id="clipTable",
+                    columns=columns,
+                    size=size,
+                    order=order,
+                    sort=sort,
+                    search=search,
+                    page=page,
+                    actions_location="start",
+                    toolbar=True,
+                    pages=pages,
+                    pagination=True
+                ) %}
+                    {{ render_clip_rows(clip, current_user, permissions=permissions) }}
+                {% endcall %}
+            {% endcall %}
+            {% call render_side_box("col-md-3") %}
+                {{ render_info_panel(current_user, info_panel_obj=statuslabel, permissions_obj=permissions.clips, permissions=permissions) }}
+            {% endcall %}
+        </div>
+    </section>
+{% endblock %}

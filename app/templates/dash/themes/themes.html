@@ -3,13 +3,13 @@
 {% from "dash/macros/table.html" import render_table %}
 
 {% block dash_content %}
-    {{ render_header("Themes", button_text="Create", button_url=url_for('dash.dash_themes_create')) }}
+    {{ render_header("Themes", permissions=permissions.themes, button_text="Create") }}
 
     <section class="main-content">
         <div class="row">
             {% call render_box("col-md-12") %}
                 {% call(theme) render_table(
-                    data=themes,
+                    data_obj=themes,
                     id="themeTable",
                     columns=columns,
                     size=size,
@@ -23,21 +23,41 @@
                     pagination=True
                 ) %}
                     <td>{{ theme.id }}</td>
-                    <td>{{ theme.name }}</td>
+                    <td>
+                        {% if permissions.themes.can_view %}
+                            <a href="{{ theme.view_url() }}">{{ theme.name }}</a>
+                        {% else %}
+                            {{ theme.name }}
+                        {% endif %}
+                    </td>
                     <td>{{ theme.clips|length }}</td>
                     <td>{{ theme.notes }}</td>
-                    <td>{{ theme.created_by_user.display_name }}</td>
+                    <td>
+                        {% if permissions.users.can_view and theme.created_by_user %}
+                            <a href="{{ theme.created_by_user.view_url() }}">{{ theme.created_by_user.display_name }}</a>
+                        {% else %}
+                            {{ theme.created_by_user.display_name }}
+                        {% endif %}
+                    </td>
                     <td>{{ theme.created_at }}</td>
-                    <td>{{ theme.updated_by_user.display_name }}</td>
+                    <td>
+                        {% if permissions.users.can_view and theme.updated_by_user %}
+                            <a href="{{ theme.updated_by_user.view_url() }}">{{ theme.updated_by_user.display_name }}</a>
+                        {% else %}
+                            {{ theme.updated_by_user.display_name }}
+                        {% endif %}
+                    </td>
                     <td>{{ theme.updated_at }}</td>
                     <td class="table-actions">
-                        <a href="{{ url_for('dash.dash_themes_edit', id=theme.id) }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
-                        {% if current_user.rank_id >= 3 %}
-                            {% if theme.clips|length > 0 %}
-                                <a href="{{ url_for('dash.dash_themes_delete', id=theme.id) }}" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
-                            {% else %}
-                                <a href="{{ url_for('dash.dash_themes_delete', id=theme.id) }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
-                            {% endif %}
+                        {% if permissions.themes.can_edit %}
+                            <a href="{{ theme.edit_url() }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% else %}
+                            <a href="#" class="btn btn-alveus-green disabled" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% endif %}
+                        {% if theme.is_deletable(user=current_user) %}
+                            <a href="{{ theme.delete_url() }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
+                        {% else %}
+                            <a href="#" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
                         {% endif %}
                     </td>
                 {% endcall %}

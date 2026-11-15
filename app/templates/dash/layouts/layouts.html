@@ -3,13 +3,13 @@
 {% from "dash/macros/table.html" import render_table %}
 
 {% block dash_content %}
-    {{ render_header("Layouts", button_text="Create", button_url=url_for('dash.dash_layouts_create')) }}
+    {{ render_header("Layouts", permissions=permissions.layouts, button_text="Create") }}
 
     <section class="main-content">
         <div class="row">
             {% call render_box("col-md-12") %}
                 {% call(layout) render_table(
-                    data=layouts,
+                    data_obj=layouts,
                     id="layoutTable",
                     columns=columns,
                     size=size,
@@ -23,21 +23,41 @@
                     pagination=True
                 ) %}
                     <td>{{ layout.id }}</td>
-                    <td>{{ layout.name }}</td>
+                    <td>
+                        {% if permissions.layouts.can_view %}
+                            <a href="{{ layout.view_url() }}">{{ layout.name }}</a>
+                        {% else %}
+                            {{ layout.name }}
+                        {% endif %}
+                    </td>
                     <td>{{ layout.clips|length }}</td>
                     <td>{{ layout.notes }}</td>
-                    <td>{{ layout.created_by_user.display_name }}</td>
+                    <td>
+                        {% if permissions.users.can_view and layout.created_by_user %}
+                            <a href="{{ layout.created_by_user.view_url() }}">{{ layout.created_by_user.display_name }}</a>
+                        {% else %}
+                            {{ layout.created_by_user.display_name }}
+                        {% endif %}
+                    </td>
                     <td>{{ layout.created_at }}</td>
-                    <td>{{ layout.updated_by_user.display_name }}</td>
+                    <td>
+                        {% if permissions.users.can_view and layout.updated_by_user %}
+                            <a href="{{ layout.updated_by_user.view_url() }}">{{ layout.updated_by_user.display_name }}</a>
+                        {% else %}
+                            {{ layout.updated_by_user.display_name }}
+                        {% endif %}
+                    </td>
                     <td>{{ layout.updated_at }}</td>
                     <td class="table-actions">
-                        <a href="{{ url_for('dash.dash_layouts_edit', id=layout.id) }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
-                        {% if current_user.rank_id >= 3 %}
-                            {% if layout.clips|length > 0 %}
-                                <a href="{{ url_for('dash.dash_layouts_delete', id=layout.id) }}" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
-                            {% else %}
-                                <a href="{{ url_for('dash.dash_layouts_delete', id=layout.id) }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
-                            {% endif %}
+                        {% if permissions.layouts.can_edit %}
+                            <a href="{{ layout.edit_url() }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% else %}
+                            <a href="#" class="btn btn-alveus-green disabled" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% endif %}
+                        {% if layout.is_deletable(user=current_user) %}
+                            <a href="{{ layout.delete_url() }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
+                        {% else %}
+                            <a href="#" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
                         {% endif %}
                     </td>
                 {% endcall %}                   

@@ -1,0 +1,96 @@
+{% extends "dash/dashboard_base.html" %}
+{% from "dash/macros/layout.html" import render_header, render_box, render_side_box %}
+{% from "dash/macros/table.html" import render_table %}
+{% from "dash/macros/info_panel.html" import render_info_panel %}
+{% from "dash/macros/clip_table.html" import render_clip_rows %}
+
+{% block dash_content %}
+    {{ render_header(
+        "Subjects - " ~ subject_category.name, 
+        permissions=permissions.subjects, 
+        button_text="Create", 
+        button_url_params="?category=" ~ subject_category.id, 
+        has_info_panel=true
+        ) 
+    }}
+    
+    <section class="main-content">
+        <div class="row">
+            {% call render_box("main-panel col-md-9") %}
+                {% call(subject) render_table(
+                    data_obj=subjects,
+                    id="subjectTable",
+                    columns=columns,
+                    size=size,
+                    order=order,
+                    sort=sort,
+                    search=search,
+                    page=page,
+                    actions_location="end",
+                    toolbar=True,
+                    pages=pages,
+                    pagination=True
+                ) %}
+                    <td>{{ subject.id }}</td>
+                    <td>
+                        {% if permissions.subjects.can_view %}
+                            <a href="{{ subject.view_url() }}">{{ subject.name }}</a>
+                        {% else %}
+                            {{ subject.name }}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if permissions.subject_categories.can_view %}
+                            <a href="{{ subject.category.view_url() }}">{{ subject.category.name }}</a>
+                        {% else %}
+                            {{ subject.category.name }}
+                        {% endif %}
+                    </td>
+                    <td>{{ subject.clips|length }}</td>
+                    <td>{{ subject.subtext }}</td>
+                    <td>{{ subject.keywords }}</td>
+                    <td>{{ subject.notes }}</td>
+                    <td>{{ subject.public }}</td>
+                    <td>
+                        {% if permissions.users.can_view and subject.created_by_user %}
+                            <a href="{{ subject.created_by_user.view_url() }}">{{ subject.created_by_user.display_name }}</a>
+                        {% else %}
+                            {{ subject.created_by_user.display_name }}
+                        {% endif %}
+                    </td>
+                    <td>{{ subject.created_at }}</td>
+                    <td>
+                        {% if permissions.users.can_view and subject.updated_by_user %}
+                            <a href="{{ subject.updated_by_user.view_url() }}">{{ subject.updated_by_user.display_name }}</a>
+                        {% else %}
+                            {{ subject.updated_by_user.display_name }}
+                        {% endif %}
+                    </td>
+                    <td>{{ subject.updated_at }}</td>
+                    <td class="table-actions">
+                        {% if permissions.subjects.can_edit %}
+                            <a href="{{ subject.edit_url() }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% else %}
+                            <a href="#" class="btn btn-alveus-green disabled" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% endif %}
+                        {% if subject.is_deletable(user=current_user) %}
+                            <a href="{{ subject.delete_url() }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
+                        {% else %}
+                            <a href="#" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
+                        {% endif %}
+                    </td>
+                {% endcall %}
+            {% endcall %}
+            {% call render_side_box("col-md-3") %}
+                {{ render_info_panel(
+                    current_user, 
+                    info_panel_obj=subject_category, 
+                    permissions_obj=permissions.subject_categories, 
+                    permissions=permissions,
+                    info_panel_blocked_items=info_panel_blocked_items
+                    ) 
+                }}
+            {% endcall %}
+        </div>
+    </section>
+{% endblock %}

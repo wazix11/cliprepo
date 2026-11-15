@@ -3,13 +3,13 @@
 {% from "dash/macros/table.html" import render_table %}
 
 {% block dash_content %}
-    {{ render_header("Categories", button_text="Create", button_url=url_for('dash.dash_categories_create')) }}
+    {{ render_header("Categories", permissions=permissions.categories, button_text="Create") }}
 
     <section class="main-content">
         <div class="row">
             {% call render_box("col-md-12") %}
                 {% call(category) render_table(
-                    data=categories,
+                    data_obj=categories,
                     id="categoryTable",
                     columns=columns,
                     size=size,
@@ -23,21 +23,41 @@
                     pagination=True
                 ) %}
                     <td>{{ category.id }}</td>
-                    <td>{{ category.name }}</td>
+                    <td>
+                        {% if permissions.categories.can_view %}
+                            <a href="{{ category.view_url() }}">{{ category.name }}</a>
+                        {% else %}
+                            {{ category.name }}
+                        {% endif %}
+                    </td>
                     <td>{{ category.clips|length }}</td>
                     <td>{{ category.notes }}</td>
-                    <td>{{ category.created_by_user.display_name }}</td>
+                    <td>
+                        {% if permissions.users.can_view and category.created_by_user %}
+                            <a href="{{ category.created_by_user.view_url() }}">{{ category.created_by_user.display_name }}</a>
+                        {% else %}
+                            {{ category.created_by_user.display_name }}
+                        {% endif %}
+                    </td>
                     <td>{{ category.created_at }}</td>
-                    <td>{{ category.updated_by_user.display_name }}</td>
+                    <td>
+                        {% if permissions.users.can_view and category.updated_by_user %}
+                            <a href="{{ category.updated_by_user.view_url() }}">{{ category.updated_by_user.display_name }}</a>
+                        {% else %}
+                            {{ category.updated_by_user.display_name }}
+                        {% endif %}
+                    </td>
                     <td>{{ category.updated_at }}</td>
                     <td class="table-actions">
-                        <a href="{{ url_for('dash.dash_categories_edit', id=category.id) }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
-                        {% if current_user.rank_id >= 3 %}
-                            {% if category.clips|length > 0 %}
-                                <a href="{{ url_for('dash.dash_categories_delete', id=category.id) }}" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
-                            {% else %}
-                                <a href="{{ url_for('dash.dash_categories_delete', id=category.id) }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
-                            {% endif %}
+                        {% if permissions.categories.can_edit %}
+                            <a href="{{ category.edit_url() }}" class="btn btn-alveus-green" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% else %}
+                            <a href="#" class="btn btn-alveus-green disabled" role="button"><i class="fa-solid fa-pen"></i></a>
+                        {% endif %}
+                        {% if category.is_deletable(user=current_user) %}
+                            <a href="{{ category.delete_url() }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
+                        {% else %}
+                            <a href="#" class="btn btn-danger disabled" role="button"><i class="fa-solid fa-trash"></i></a>
                         {% endif %}
                     </td>
                 {% endcall %}

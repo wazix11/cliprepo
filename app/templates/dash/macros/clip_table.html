@@ -1,0 +1,86 @@
+{% macro render_clip_rows(clip, current_user, permissions=None) %}
+<td class="table-actions">
+    {% set edit_url = clip.edit_url() %}
+    {% if permissions.clips.can_edit and edit_url %}
+        <a href="{{ edit_url }}" class="btn btn-alveus-green" role="button" title="Update"><i class="fa-solid fa-pen"></i></a>
+    {% else %}
+        <a href="#" class="btn btn-alveus-green disabled" role="button" title="Update"><i class="fa-solid fa-pen"></i></a>
+    {% endif %}
+    {% if clip.is_deletable(user=current_user) %}
+        <a href="{{ clip.delete_url() }}" class="btn btn-danger" role="button"><i class="fa-solid fa-trash"></i></a>
+    {% endif %}
+</td>
+<td>
+    {% set clip_view_url = clip.view_url() if clip.view_url is defined %}
+    {% if permissions.clips.can_view and clip_view_url %}
+        <a href="{{ clip_view_url }}">{{ clip.id }}</a>
+    {% else %}
+        {{ clip.id }}
+    {% endif %}
+</td>
+<td>{{ clip.broadcaster_name }}</td>
+<td>{{ clip.creator_name }}</td>
+<td><a href="{{ clip.url }}" target="_blank" rel="noopener noreferrer">{{ clip.title }}</a></td>
+<td>{{ clip.title_override }}</td>
+<td>{{ clip.view_count }}</td>
+<td>{{ clip.created_at }}</td>
+<td>{{ clip.duration }}</td>
+<td>{{ clip.notes }}</td>
+<td>{{ clip.is_available_in_clip_player }}</td>
+<td>
+    {% set category_view_url = clip.category.view_url() if clip.category.view_url is defined %}
+    {% if permissions.categories.can_view and category_view_url %}
+        <a href="{{ category_view_url }}">{{ clip.category.name }}</a>
+    {% else %}
+        {{ clip.category.name }}
+    {% endif %}
+</td>
+<td>
+    {% set status_view_url = clip.status.view_url() if clip.status.view_url is defined %}
+    {% if permissions.statuses.can_view and status_view_url %}
+        <a href="{{ status_view_url }}">{{ clip.status.name }}</a>
+    {% else %}
+        {{ clip.status.name }}
+    {% endif %}
+</td>
+<td>
+    {% for theme in clip.themes %}
+        {% set theme_view_url = theme.view_url() if theme.view_url is defined %}
+        {% if permissions.themes.can_view and theme_view_url %}
+            <a href="{{ theme_view_url }}">{{ theme.name }}</a>
+        {% else %}
+            {{ theme.name }}
+        {% endif %}
+        {% if not loop.last %}, {% endif %}
+    {% endfor %}
+</td>
+<td>
+    {% for subject in clip.subjects %}
+        {% set subject_view_url = subject.view_url() if subject.view_url is defined %}
+        {% if permissions.subjects.can_view and subject_view_url %}
+            <a href="{{ subject_view_url }}">{{ subject.name }}</a>
+        {% else %}
+            {{ subject.name }}
+        {% endif %}
+        {% if not loop.last %}, {% endif %}
+    {% endfor %}
+</td>
+<td>
+    {% set layout_view_url = clip.layout.view_url() if clip.layout.view_url is defined %}
+    {% if permissions.layouts.can_view and layout_view_url %}
+        <a href="{{ layout_view_url }}">{{ clip.layout.name }}</a>
+    {% else %}
+        {{ clip.layout.name }}
+    {% endif %}
+</td>
+<td>
+    {% set updated_by_user_view_url = clip.updated_by_user.view_url() if clip.updated_by_user.view_url is defined %}
+    {% if permissions.users.can_view and updated_by_user_view_url %}
+        <a href="{{ updated_by_user_view_url }}">{{ clip.updated_by_user.display_name }}</a>
+    {% else %}
+        {{ clip.updated_by_user.display_name }}
+    {% endif %}
+</td>
+<td>{{ clip.updated_at }}</td>
+<td class="table-clip-twitch-id">{{ clip.twitch_id }}</td>
+{% endmacro %}
