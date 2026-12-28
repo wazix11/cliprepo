@@ -48,7 +48,11 @@
                     </td>
                     <td>{{ subject.clips|length }}</td>
                     <td>{{ subject.subtext }}</td>
-                    <td>{{ subject.keywords }}</td>
+                    <td>
+                        {% for keyword in (subject.keywords or '').split() %}
+                            <span class="badge bg-secondary">{{ keyword }}</span>
+                        {% endfor %}
+                    </td>
                     <td>{{ subject.notes }}</td>
                     <td>{{ subject.public }}</td>
                     <td>
