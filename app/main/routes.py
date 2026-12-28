@@ -194,15 +194,16 @@ VALID_TIMEFRAMES = {'24h', '7d', '30d', '1y', 'all'}
 @bp.route('/', methods=['GET', 'POST'])
 def index():
     broadcaster_choices = db.session.query(Clip.broadcaster_id, Clip.broadcaster_name).distinct().all()
-    categories = Category.query.order_by('id').all()
-    theme_choices = Theme.query.order_by('id').all()
-    subject_choices = Subject.query.order_by('id').all()
-    layout_choices = Layout.query.order_by('id').all()
+    broadcaster_choices.sort(key=lambda row: (row.broadcaster_name or '').casefold())
+    categories = Category.query.order_by(func.lower(Category.name), Category.id).all()
+    theme_choices = Theme.query.order_by(func.lower(Theme.name), Theme.id).all()
+    subject_choices = Subject.query.order_by(func.lower(Subject.name), Subject.id).all()
+    layout_choices = Layout.query.order_by(func.lower(Layout.name), Layout.id).all()
     subject_categories = []
 
     # Group subjects by category
-    for sc in SubjectCategory.query.order_by('id'):
-        sc_subject_choices = Subject.query.filter(Subject.category_id == sc.id).order_by('id').all()
+    for sc in SubjectCategory.query.order_by(func.lower(SubjectCategory.name), SubjectCategory.id):
+        sc_subject_choices = Subject.query.filter(Subject.category_id == sc.id).order_by(func.lower(Subject.name), Subject.id).all()
         if not sc_subject_choices:
             continue
         group_choices = []
@@ -487,15 +488,16 @@ def leaderboard():
 @bp.route('/clip-queue', methods=['GET'])
 def clip_queue():
     broadcaster_choices = db.session.query(Clip.broadcaster_id, Clip.broadcaster_name).distinct().all()
-    categories = Category.query.order_by('id').all()
-    theme_choices = Theme.query.order_by('id').all()
-    subject_choices = Subject.query.order_by('id').all()
-    layout_choices = Layout.query.order_by('id').all()
+    broadcaster_choices.sort(key=lambda row: (row.broadcaster_name or '').casefold())
+    categories = Category.query.order_by(func.lower(Category.name), Category.id).all()
+    theme_choices = Theme.query.order_by(func.lower(Theme.name), Theme.id).all()
+    subject_choices = Subject.query.order_by(func.lower(Subject.name), Subject.id).all()
+    layout_choices = Layout.query.order_by(func.lower(Layout.name), Layout.id).all()
     subject_categories = []
 
     # Group subjects by category
-    for sc in SubjectCategory.query.order_by('id'):
-        sc_subject_choices = Subject.query.filter(Subject.category_id == sc.id).order_by('id').all()
+    for sc in SubjectCategory.query.order_by(func.lower(SubjectCategory.name), SubjectCategory.id):
+        sc_subject_choices = Subject.query.filter(Subject.category_id == sc.id).order_by(func.lower(Subject.name), Subject.id).all()
         if not sc_subject_choices:
             continue
         group_choices = []
